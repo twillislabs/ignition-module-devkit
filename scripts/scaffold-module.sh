@@ -20,17 +20,13 @@ ignition_sdk_artifact_id="${IGNITION_SDK_ARTIFACT_ID:-ignition-common}"
 
 resolve_latest_ignition_sdk_version() {
   local group_path metadata_url metadata version
+  # Newest final 8.x release. The metadata's own <release> can be a beta, and
+  # 2027.x needs Java 25 while the dev container and scaffold use Java 17.
   group_path="${ignition_sdk_group_id//./\/}"
   metadata_url="${ignition_sdk_nexus_base%/}/${group_path}/${ignition_sdk_artifact_id}/maven-metadata.xml"
   metadata="$(curl -fsSL "$metadata_url")"
 
-  version="$(printf '%s' "$metadata" | sed -n 's|.*<release>\(.*\)</release>.*|\1|p' | head -n 1)"
-  if [[ -z "$version" ]]; then
-    version="$(printf '%s' "$metadata" | sed -n 's|.*<latest>\(.*\)</latest>.*|\1|p' | head -n 1)"
-  fi
-  if [[ -z "$version" ]]; then
-    version="$(printf '%s' "$metadata" | sed -n 's|.*<version>\(.*\)</version>.*|\1|p' | tail -n 1)"
-  fi
+  version="$(printf '%s' "$metadata" | sed -nE 's|.*<version>(8\.[0-9]+\.[0-9]+)</version>.*|\1|p' | sort -V | tail -n 1)"
   if [[ -z "$version" ]]; then
     echo "Error: could not resolve latest Ignition SDK version from $metadata_url" >&2
     return 1

@@ -19,7 +19,7 @@ services:
     tty: true
 
   gateway:
-    image: inductiveautomation/ignition:${IGNITION_VERSION:-latest}
+    image: inductiveautomation/ignition:${IGNITION_VERSION:-8.3.11}
     profiles:
       - gateway
     ports:

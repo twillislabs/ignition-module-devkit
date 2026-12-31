@@ -47,6 +47,7 @@ git commit -m "Track modules in this fork"
 - `scripts/download-module-signer.sh`
 - `scripts/set-module-license.sh`
 - `scripts/sign-module.sh`
+- `tests/test-scripts.sh`
 
 ## Quick start
 
@@ -144,7 +145,9 @@ Gateway endpoints:
 - Gateway network port: `18000`
 
 Default gateway admin password is set by `GATEWAY_ADMIN_PASSWORD` in `.env`.
-Gateway version defaults to `latest`. To pin a specific release, set `IGNITION_VERSION` in `.env` (for example `IGNITION_VERSION=8.1.52`).
+`IGNITION_VERSION` in `.env` (default `8.3.11`) sets both the gateway version and the SDK version of newly scaffolded modules. A module does not load on a gateway older than its `ignitionVersion`, so keep the two together. Existing modules keep the version in their `gradle.properties`.
+
+Ignition 2027.x needs Java 25 and is not supported yet; the dev container has Java 17.
 
 Stop gateway:
 
@@ -180,10 +183,11 @@ make reset
 - `make help` lists all available targets.
 - `make dev-build`, `make dev-up`, `make dev-shell` handle normal dev container flow.
 - `make scaffold-module ...` creates a new compile-ready module scaffold.
-- `make scaffold-module ...` defaults `IGNITION_SDK_VERSION` to `latest`; set `IGNITION_SDK_VERSION=x.y.z` to pin.
+- `make scaffold-module ...` uses `IGNITION_VERSION` from `.env` (default `8.3.11`); override it with `IGNITION_SDK_VERSION=x.y.z`, or `latest` for the newest final 8.x release.
 - `make module-build` compiles the module at `modules/MODULE_DIR` (defaults to `modules/hello-world-module`).
 - `make module-build MODULE_DIR=my-module` compiles `modules/my-module` (or pass `MODULE_DIR=modules/my-module`).
 - `make module-clean MODULE_DIR=my-module` cleans `modules/my-module`.
+- `make test` and `make lint` check the devkit's own scripts.
 - `make gradle-reset` removes compose containers and Gradle/Maven cache volumes.
 - `make module-set-license ...` updates `moduleLicense` in `modules/<module>/gradle.properties`.
 - `make cert-generate` creates a local self-signed cert + PKCS12 + PKCS7 chain in `certs/`.
@@ -206,7 +210,7 @@ make scaffold-module \
   MODULE_NAME=MyModule \
   MODULE_PACKAGE=com.acme.mymodule
 
-# Optional: pin SDK/requiredIgnitionVersion instead of using latest
+# Optional: use another SDK/requiredIgnitionVersion than IGNITION_VERSION
 make scaffold-module MODULE_DIR=my-module IGNITION_SDK_VERSION=8.3.3
 ```
 
@@ -290,7 +294,7 @@ You can either:
 ## Notes
 
 - The gateway is configured for developer testing (unsigned module and developer upload flags enabled).
-- The gateway image defaults to `inductiveautomation/ignition:latest` unless `IGNITION_VERSION` is set.
+- The gateway image defaults to `inductiveautomation/ignition:8.3.11` unless `IGNITION_VERSION` is set.
 
 ## Troubleshooting
 
