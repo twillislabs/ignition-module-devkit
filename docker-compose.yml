@@ -23,8 +23,8 @@ services:
     profiles:
       - gateway
     ports:
-      - "18088:8088"
-      - "18000:8000"
+      - "127.0.0.1:18088:8088"
+      - "127.0.0.1:18000:8000"
     environment:
       ACCEPT_IGNITION_EULA: "Y"
       GATEWAY_ADMIN_PASSWORD: "${GATEWAY_ADMIN_PASSWORD:-password}"

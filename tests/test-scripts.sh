@@ -44,6 +44,10 @@ reset="$(dry gradle-reset)"
 check "gradle-reset removes no volumes" no "$(contains "$reset" --volumes)"
 check "gradle-reset does not touch the gateway" no "$(contains "$reset" gateway)"
 
+# --- The gateway is published on localhost only
+check "gateway ports on 127.0.0.1" 2 "$(grep -cE '^ +- "127\.0\.0\.1:[0-9]+:[0-9]+"' docker-compose.yml)"
+check "no ports on all interfaces" 0 "$(grep -cE '^ +- "[0-9]+:[0-9]+"' docker-compose.yml)"
+
 echo
 if ((failures)); then echo "$failures failed"; exit 1; fi
 echo "All tests passed"

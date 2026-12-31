@@ -145,6 +145,8 @@ Gateway endpoints:
 - Gateway network port: `18000`
 
 Default gateway admin password is set by `GATEWAY_ADMIN_PASSWORD` in `.env`.
+Both ports are published on `127.0.0.1` only, because the gateway has a default password and accepts unsigned modules.
+
 `IGNITION_VERSION` in `.env` (default `8.3.11`) sets both the gateway version and the SDK version of newly scaffolded modules. A module does not load on a gateway older than its `ignitionVersion`, so keep the two together. Existing modules keep the version in their `gradle.properties`.
 
 Ignition 2027.x needs Java 25 and is not supported yet; the dev container has Java 17.
@@ -405,8 +407,8 @@ If `.env` already exists, update `UID`/`GID` values instead of appending duplica
 ### Gateway container fails to start because ports are in use
 
 The project maps:
-- `18088 -> 8088` (Gateway web UI)
-- `18000 -> 8000` (Gateway network port)
+- `127.0.0.1:18088 -> 8088` (Gateway web UI)
+- `127.0.0.1:18000 -> 8000` (Gateway network port)
 
 Find and stop the conflicting process, or change the host-side ports in `docker-compose.yml`.
 
