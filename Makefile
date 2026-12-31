@@ -12,6 +12,7 @@ override IGNITION_VERSION := 8.3.11
 endif
 IGNITION_SDK_VERSION ?= $(IGNITION_VERSION)
 MODULE_LICENSE_MODE ?= free
+COMMIT_RANGE ?= origin/main..HEAD
 SHELLCHECK_VERSION ?= v0.11.0
 MODULE_LICENSE ?=
 
@@ -34,7 +35,7 @@ CERT_CHAIN_PATH ?= $(CERT_DIR)/$(CERT_NAME).chain.p7b
 MODULE_IN ?=
 MODULE_OUT ?=
 
-.PHONY: help dev-build dev-up dev-shell dev-stop dev-restart scaffold-module module-set-license module-build module-clean deploy test lint gradle-reset cert-help cert-generate signer-download sign-help sign-module verify ps logs-dev logs-gateway gateway gateway-latest gateway-8-1-52 gateway-stop down reset
+.PHONY: help dev-build dev-up dev-shell dev-stop dev-restart scaffold-module module-set-license module-build module-clean deploy test lint check-commits gradle-reset cert-help cert-generate signer-download sign-help sign-module verify ps logs-dev logs-gateway gateway gateway-latest gateway-8-1-52 gateway-stop down reset
 
 help:
 	@echo "Available targets:"
@@ -50,6 +51,7 @@ help:
 	@echo "  deploy          Build module at MODULE_PATH and load it on the test gateway"
 	@echo "  test            Test the devkit's own scripts"
 	@echo "  lint            Check the devkit's own scripts with ShellCheck"
+	@echo "  check-commits   Check commit messages in COMMIT_RANGE (default: origin/main..HEAD)"
 	@echo "  gradle-reset    Remove the dev container and empty its Gradle/Maven caches"
 	@echo "  cert-help       Show certificate generation variables"
 	@echo "  cert-generate   Generate local signing certificate/keystore assets"
@@ -102,6 +104,9 @@ test:
 
 lint:
 	docker run --rm -v "$(CURDIR):/mnt:ro" koalaman/shellcheck:$(SHELLCHECK_VERSION) scripts/*.sh tests/*.sh
+
+check-commits:
+	./scripts/check-commits.sh "$(COMMIT_RANGE)"
 
 gradle-reset:
 	docker compose rm --stop --force dev

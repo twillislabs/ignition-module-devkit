@@ -32,11 +32,13 @@ Example:
 ```bash
 git clone <your-fork-url>
 cd ignition-module-devkit
-git checkout -b my-module
+git switch -c feat/my-module
 sed -i '/^modules\/$/d' .gitignore
 git add .gitignore modules/
-git commit -m "Track modules in this fork"
+git commit -m "chore: track modules in this fork"
 ```
+
+To change the devkit itself, see [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, commit and pull request rules.
 
 ## Files
 
@@ -49,6 +51,7 @@ git commit -m "Track modules in this fork"
 - `scripts/set-module-license.sh`
 - `scripts/sign-module.sh`
 - `scripts/deploy-module.sh`, `scripts/stage-module.sh`, `scripts/gateway-entrypoint.sh`
+- `scripts/check-commits.sh`
 - `tests/test-scripts.sh`
 
 ## Quick start

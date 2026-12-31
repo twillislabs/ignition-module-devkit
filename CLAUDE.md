@@ -1,0 +1,15 @@
+# Ignition module devkit
+
+Docker-based tooling to scaffold, build, sign and test Ignition modules. The `Makefile` is the entry point and calls `scripts/`. See `README.md` for usage.
+
+Follow `CONTRIBUTING.md` for branches, commits, checks and pull requests. In addition:
+
+- Commit locally, then show the branch, commits, diff and check results. Wait for the user's go-ahead before every push, and again before opening a pull request.
+- Never approve or merge a pull request, and do not choose reviewers.
+
+## Where things are
+
+- `scripts/scaffold-module.sh`: the template for new modules.
+- `scripts/deploy-module.sh`, `scripts/stage-module.sh`, `scripts/gateway-entrypoint.sh`: `make deploy`. The gateway only honours `ACCEPT_MODULE_*` during first-time setup, so approvals are also written to its `data/modules.json`.
+- `tests/test-scripts.sh`: tests for the scripts.
+- `modules/`, `gateway-modules/`, `certs/`, `tools/`: generated locally and ignored by git.
