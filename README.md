@@ -123,6 +123,8 @@ The version is `ignitionVersion` in the module's `gradle.properties`, and you ca
 
 A module does not load on a gateway older than its `ignitionVersion`, so build for the oldest version you support.
 
+**Ignition 2027 needs its own build.** It refuses every module built for Ignition 8, although 2027 is the newer version. To support both, build the same source twice: once with an 8.x `ignitionVersion` and once with a 2027 one. Both builds write to the same file in `build/`, so copy the first one elsewhere before you make the second.
+
 To change the devkit's versions, run `cp .env.example .env` in the devkit folder and edit `IGNITION_VERSION` or `IGNITION_2027_VERSION`. A gateway upgrades its data when it starts with a newer version, and cannot go back to an older one.
 
 ## Install a module on another gateway
@@ -157,7 +159,7 @@ If you have no signing certificate yet, this helps you create one: it asks for y
 | `JAVA_HOME is set to an invalid directory` | The build container is out of date: run `make dev-build` in the devkit folder |
 | Gradle fails to load a native library, or its cache is broken | Run `make gradle-reset` in the devkit folder |
 | Files in the module belong to another user | Run `make dev-build` in the devkit folder with `UID` and `GID` in `.env` set to the output of `id -u` and `id -g` |
-| The module does not start | Run `devkit gateway logs` (or `logs 2027`). Check that the hook class in `build.gradle.kts` exists, and that `ignitionVersion` is not newer than the gateway |
+| The module does not start | Run `devkit gateway logs` (or `logs 2027`). Check that the hook class in `build.gradle.kts` exists, that `ignitionVersion` is not newer than the gateway, and that a module for a 2027 gateway was built for 2027 |
 
 ## Working on the devkit
 
