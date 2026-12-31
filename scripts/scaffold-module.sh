@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -lt 3 || $# -gt 5 ]]; then
-  echo "Usage: $0 <module_dir> <module_id> <module_name> [module_package] [ignition_version|latest]" >&2
+if [[ $# -lt 3 || $# -gt 6 ]]; then
+  echo "Usage: $0 <module_dir> <module_id> <module_name> [module_package] [ignition_version|latest] [parts]" >&2
   echo "Example: $0 my-module com.acme.mymodule MyModule com.acme.mymodule 8.3.3" >&2
   echo "Example: $0 my-module com.acme.mymodule MyModule com.acme.mymodule latest" >&2
+  echo "Example: $0 my-module com.acme.mymodule MyModule com.acme.mymodule 8.3.3 designer,perspective" >&2
   exit 1
 fi
 
@@ -13,6 +14,20 @@ module_id="$2"
 module_name="$3"
 module_package="${4:-$module_id}"
 ignition_version="${5:-latest}"
+with_designer=false
+with_perspective=false
+IFS=', ' read -r -a parts <<< "${6:-}"
+for part in ${parts[@]+"${parts[@]}"}; do
+  case "$part" in
+    designer) with_designer=true ;;
+    # The Designer needs to know about a component to offer it.
+    perspective) with_designer=true with_perspective=true ;;
+    *)
+      echo "Error: unknown part '$part'. Use 'designer' or 'perspective'." >&2
+      exit 1
+      ;;
+  esac
+done
 module_project_name="$(basename "$module_dir")"
 ignition_sdk_nexus_base="${IGNITION_SDK_NEXUS_BASE:-https://nexus.inductiveautomation.com/repository/public}"
 ignition_sdk_group_id="${IGNITION_SDK_GROUP_ID:-com.inductiveautomation.ignitionsdk}"
@@ -67,6 +82,24 @@ module_slug="${module_slug#-}"
 module_slug="${module_slug%-}"
 module_url="https://example.com/${module_slug}"
 
+settings_lines=""
+hook_lines=""
+scope_lines=""
+common_scope=GC
+dependency_lines=""
+if $with_designer; then
+  settings_lines=$'\ninclude(":designer")'
+  hook_lines=",
+            \"${module_package}.designer.${class_prefix}DesignerHook\" to \"D\""
+  scope_lines=$'\n            ":designer" to "D",'
+  common_scope=GCD
+fi
+if $with_perspective; then
+  dependency_lines='
+    moduleDependencies.put("com.inductiveautomation.perspective", "GD")
+'
+fi
+
 mkdir -p "$module_dir/common/src/main/java/$package_path/common"
 mkdir -p "$module_dir/gateway/src/main/java/$package_path/gateway"
 
@@ -96,7 +129,7 @@ pluginManagement {
 rootProject.name = "${module_project_name}"
 
 include(":common")
-include(":gateway")
+include(":gateway")${settings_lines}
 EOF2
 
 cat > "$module_dir/gradle.properties" <<EOF2
@@ -161,17 +194,17 @@ ignitionModule {
     license.set(moduleLicenseProp)
     skipModlSigning.set(true)
     metaInfo.put("projectUrl", moduleProjectUrlProp)
-
+${dependency_lines}
     hooks.putAll(
         mapOf(
-            "${module_package}.gateway.${class_prefix}GatewayHook" to "G"
+            "${module_package}.gateway.${class_prefix}GatewayHook" to "G"${hook_lines}
         )
     )
 
     projectScopes.putAll(
         mapOf(
-            ":gateway" to "G",
-            ":common" to "GC"
+            ":gateway" to "G",${scope_lines}
+            ":common" to "${common_scope}"
         )
     )
 }
@@ -232,5 +265,10 @@ public class ${class_prefix}GatewayHook extends AbstractGatewayModuleHook {
     }
 }
 EOF2
+
+# shellcheck source=scripts/scaffold-parts.sh
+source "$(dirname "$0")/scaffold-parts.sh"
+if $with_perspective; then write_perspective; fi
+if $with_designer; then write_designer; fi
 
 echo "Scaffold created at '$module_dir'"

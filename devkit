@@ -16,6 +16,8 @@ Create a module:
       --package <package>   Java package (default: the module ID)
       --ignition <version>  Ignition version to build for (default: the devkit's);
                             2027 means the devkit's 2027 version
+      --with <parts>        Add "designer" (a Designer hook) or "perspective"
+                            (a Perspective component, with its Designer hook)
 
 Inside a module's folder:
   build                     Build the module
@@ -74,12 +76,18 @@ find_module() {
   die "not inside a module folder. Create one with 'devkit new <folder>'."
 }
 
+# Containers cannot share Gradle's cache at the same time, so builds take turns.
+# shellcheck disable=SC2016 # expands in the container
+take_turns='exec 9> "$GRADLE_USER_HOME/devkit.lock"
+flock -n 9 || { echo "Waiting for another build to finish..."; flock 9; }
+exec "$@"'
+
 # Prefer the module's own Gradle version.
 run_gradle() { # <module_dir> <arguments>...
   local module_dir="$1" gradle=gradle
   shift
   [[ -f "$module_dir/gradlew" ]] && gradle=./gradlew
-  in_container "$module_dir" "$gradle" --no-daemon "$@"
+  in_container "$module_dir" bash -c "$take_turns" bash "$gradle" --no-daemon "$@"
 }
 
 # A version setting: from the environment, then .env, then the default.
@@ -107,16 +115,17 @@ check_gateway_version() {
 }
 
 cmd_new() {
-  local folder="" id="" name="" package="" version="" base
+  local folder="" id="" name="" package="" version="" parts="" base
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --id | --name | --package | --ignition)
+      --id | --name | --package | --ignition | --with)
         [[ $# -ge 2 && -n "$2" ]] || die "$1 needs a value."
         case "$1" in
           --id) id="$2" ;;
           --name) name="$2" ;;
           --package) package="$2" ;;
           --ignition) version="$2" ;;
+          --with) parts="${parts:+$parts,}$2" ;;
         esac
         shift 2
         ;;
@@ -143,9 +152,9 @@ cmd_new() {
     2027) version="$(setting IGNITION_2027_VERSION)" ;;
   esac
 
-  "$devkit_dir/scripts/scaffold-module.sh" "$folder" "$id" "$name" "${package:-$id}" "$version"
+  "$devkit_dir/scripts/scaffold-module.sh" "$folder" "$id" "$name" "${package:-$id}" "$version" "$parts"
   echo "Adding the Gradle wrapper..."
-  in_container "$(cd "$folder" && pwd -P)" gradle --no-daemon --quiet wrapper < /dev/null
+  run_gradle "$(cd "$folder" && pwd -P)" --quiet wrapper < /dev/null
 
   cat <<EOF2
 

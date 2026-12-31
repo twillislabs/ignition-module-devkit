@@ -10,7 +10,8 @@ Follow `CONTRIBUTING.md` for branches, commits, checks and pull requests. In add
 ## Where things are
 
 - `devkit`: runs the build container with the module mounted at `/module` and this repository at `/workspace`.
-- `scripts/scaffold-module.sh`: the template for new modules.
+- `scripts/scaffold-module.sh`: the template for new modules. `scripts/scaffold-parts.sh` adds the Designer and Perspective parts.
+- Builds share one Gradle cache volume, which containers cannot use at the same time. `devkit` makes them take turns with a lock.
 - `scripts/deploy-module.sh`, `scripts/stage-module.sh`, `scripts/gateway-entrypoint.sh`: `make deploy`. The gateway only honours `ACCEPT_MODULE_*` during first-time setup, so approvals are also written to its `data/modules.json`.
 - `docker-compose.yml`: `gateway` runs Ignition 8 and `gateway-2027` runs 2027, each with its own data. Never point one at the other's version or volume.
 - Java 17 or 25 is chosen from a module's `ignitionVersion`, in `devkit` (`JAVA_HOME`) and in the scaffold's `build.gradle.kts` (toolchain).

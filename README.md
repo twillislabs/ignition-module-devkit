@@ -74,9 +74,34 @@ And these from any folder:
 | `build.gradle.kts` | Build settings, including which class Ignition starts |
 | `gateway/` | Code that runs on the gateway |
 | `common/` | Code shared between scopes |
+| `designer/` | Code that runs in the Designer (with `--with designer` or `perspective`) |
+| `web/` | TypeScript for Perspective components (with `--with perspective`) |
 | `gradlew` | Gradle wrapper, so the module builds with only Java (17, or 25 for Ignition 2027) and no devkit |
 
-The scaffold covers the gateway only. Designer, Vision client and Perspective parts have to be added by hand.
+Vision client code has to be added by hand.
+
+## Designer and Perspective
+
+Choose the parts when you create the module:
+
+```bash
+devkit new my-module --with designer       # code that runs in the Designer
+devkit new my-module --with perspective    # a Perspective component, with its Designer hook
+```
+
+`--with perspective` gives you a working component named **Hello** that shows a text. After `devkit deploy`, open the Designer (restart it if it was open) and find it on the Perspective component palette, under your module's name.
+
+A component has three parts that must agree:
+
+| File | Purpose |
+|---|---|
+| `web/src/Hello.tsx` | Draws it in the browser |
+| `common/src/main/resources/hello.props.json` | Its properties, as shown in the Designer |
+| `common/.../HelloComponent.java` | Its ID, name and place on the palette |
+
+To add another one, copy these three, give it a new ID, and register it in `web/src/index.ts` and in the gateway and Designer hooks.
+
+The build checks and bundles the TypeScript. It downloads Node.js itself, so the first build takes longer. Commit `web/package-lock.json`, which that build creates. If you change `ignitionVersion` later, also change the version of `@inductiveautomation/perspective-client` in `web/package.json`: `2.1.x` for Ignition 8.1.x, `2.3.x` for 8.3.x, and the same number for 2027.
 
 ## The Ignition version
 
