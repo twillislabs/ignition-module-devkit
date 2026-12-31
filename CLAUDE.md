@@ -15,5 +15,6 @@ Follow `CONTRIBUTING.md` for branches, commits, checks and pull requests. In add
 - `scripts/deploy-module.sh`, `scripts/stage-module.sh`, `scripts/gateway-entrypoint.sh`: `make deploy`. The gateway only honours `ACCEPT_MODULE_*` during first-time setup, so approvals are also written to its `data/modules.json`.
 - `docker-compose.yml`: `gateway` runs Ignition 8 and `gateway-2027` runs 2027, each with its own data. Never point one at the other's version or volume.
 - Java 17 or 25 is chosen from a module's `ignitionVersion`, in `devkit` (`JAVA_HOME`) and in the scaffold's `build.gradle.kts` (toolchain).
+- `plugin/skills/ignition-module/`: the skill for people who write modules, published through `.claude-plugin/marketplace.json`. When you change a command, a part or a rule, change it there too, and raise the version in `plugin/.claude-plugin/plugin.json`.
 - `tests/test-scripts.sh`: tests for the scripts.
 - `modules/`, `gateway-modules/`, `certs/`, `tools/`: generated locally and ignored by git.

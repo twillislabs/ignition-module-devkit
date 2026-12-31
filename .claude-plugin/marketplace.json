@@ -1,0 +1,14 @@
+{
+  "name": "ignition-module-devkit",
+  "description": "Claude Code skill for building Ignition modules with the Ignition module devkit.",
+  "owner": {
+    "name": "twillislabs"
+  },
+  "plugins": [
+    {
+      "name": "ignition-module",
+      "source": "./plugin",
+      "description": "Create, build, test, sign and debug Ignition modules (.modl) with the devkit command."
+    }
+  ]
+}

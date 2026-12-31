@@ -204,6 +204,19 @@ if script -qec true /dev/null > /dev/null 2>&1; then
     "$(openssl pkcs12 -in "$copy/certs/module-signing.p12" -passin pass:secret-one -nokeys -noout 2> /dev/null && echo yes)"
 fi
 
+# --- The Claude Code skill
+skill=plugin/skills/ignition-module
+unknown=""
+while read -r command; do
+  devkit "$work" "$command" x 2>&1 | grep -q "unknown command" && unknown="$unknown $command"
+done < <(grep -rhoE '`devkit [a-z]+|^devkit [a-z]+' "$skill" | awk '{ print $2 }' | sort -u)
+check "the skill only names commands that exist" "" "$unknown"
+check "the skill names every part" "" \
+  "$(for part in designer perspective scripting gateway-page; do grep -q "^| \`$part\`" "$skill/SKILL.md" || echo "$part"; done)"
+check "the plugin is published" ignition-module "$(jq -r '.plugins[0].name' .claude-plugin/marketplace.json)"
+check "the plugin and skill have the same name" "ignition-module ignition-module" \
+  "$(jq -r .name plugin/.claude-plugin/plugin.json) $(sed -n 's/^name: //p' "$skill/SKILL.md")"
+
 # --- Installing
 make -s install INSTALL_DIR="$tmp/installed" > /dev/null
 check "install links the command" "$root/devkit" "$(readlink "$tmp/installed/devkit")"
