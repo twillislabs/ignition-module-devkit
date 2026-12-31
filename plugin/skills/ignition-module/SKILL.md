@@ -1,6 +1,6 @@
 ---
 name: ignition-module
-description: Create, build, test, sign and debug Ignition modules (.modl files, the Ignition SDK) with the `devkit` command, which needs only Docker and no Java or Gradle. Use this whenever someone wants to write or change an Ignition module, add system.* scripting functions in Java, a Perspective component, a Designer hook or a page in the gateway's web interface, support Ignition 8.3 and 2027, sign a .modl, or find out why a module does not load or a function fails with "Unexpected status code: 500", also when they do not mention the devkit. Not for Jython project scripts, Perspective views or tags, which need no module.
+description: Create, build, test, sign and debug Ignition modules (.modl files, the Ignition SDK) with the `devkit` command, which needs only Docker and no Java or Gradle. Use this whenever someone wants to write or change an Ignition module, add system.* scripting functions in Java, a Perspective component, a Designer hook or a page in the gateway's web interface, support Ignition 8.3 and 2027, sign a .modl, or find out why a module does not load or a function fails with status code 500, also when they do not mention the devkit. Not for Jython project scripts, Perspective views or tags, which need no module.
 ---
 
 # Ignition modules with the devkit

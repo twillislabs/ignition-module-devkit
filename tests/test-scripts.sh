@@ -213,6 +213,9 @@ done < <(grep -rhoE '`devkit [a-z]+|^devkit [a-z]+' "$skill" | awk '{ print $2 }
 check "the skill only names commands that exist" "" "$unknown"
 check "the skill names every part" "" \
   "$(for part in designer perspective scripting gateway-page; do grep -q "^| \`$part\`" "$skill/SKILL.md" || echo "$part"; done)"
+# An unquoted YAML value ends at ": " or " #". GitHub shows an error for it.
+check "the skill's front matter is valid YAML" "" \
+  "$(awk '/^---$/ { n++; next } n == 1 { sub(/^[a-z-]+: /, ""); if (/: | #|:$/) print }' "$skill/SKILL.md")"
 check "the plugin is published" ignition-module "$(jq -r '.plugins[0].name' .claude-plugin/marketplace.json)"
 check "the plugin and skill have the same name" "ignition-module ignition-module" \
   "$(jq -r .name plugin/.claude-plugin/plugin.json) $(sed -n 's/^name: //p' "$skill/SKILL.md")"
