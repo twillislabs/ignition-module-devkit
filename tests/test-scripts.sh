@@ -95,6 +95,7 @@ check "new derives the name" MyModule "$(prop moduleName)"
 check "new uses the devkit's Ignition version" 8.3.6 "$(prop ignitionVersion)"
 check "new ignores build output in git" yes "$(contains "$(cat "$work/my-module/.gitignore")" build/)"
 check "new adds the Gradle wrapper" yes "$(contains "$(cat "$DOCKER_LOG")" "gradle --no-daemon --quiet wrapper")"
+check "builds take turns" yes "$(contains "$(cat "$DOCKER_LOG")" "devkit.lock")"
 check "new refuses an existing folder" yes "$(contains "$(devkit "$work" new my-module)" "already exists")"
 check "new refuses an option without a value" yes "$(contains "$(devkit "$work" new other --id)" "needs a value")"
 devkit "$work/my-module/gateway" build > /dev/null

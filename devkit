@@ -74,12 +74,18 @@ find_module() {
   die "not inside a module folder. Create one with 'devkit new <folder>'."
 }
 
+# Containers cannot share Gradle's cache at the same time, so builds take turns.
+# shellcheck disable=SC2016 # expands in the container
+take_turns='exec 9> "$GRADLE_USER_HOME/devkit.lock"
+flock -n 9 || { echo "Waiting for another build to finish..."; flock 9; }
+exec "$@"'
+
 # Prefer the module's own Gradle version.
 run_gradle() { # <module_dir> <arguments>...
   local module_dir="$1" gradle=gradle
   shift
   [[ -f "$module_dir/gradlew" ]] && gradle=./gradlew
-  in_container "$module_dir" "$gradle" --no-daemon "$@"
+  in_container "$module_dir" bash -c "$take_turns" bash "$gradle" --no-daemon "$@"
 }
 
 # A version setting: from the environment, then .env, then the default.
@@ -145,7 +151,7 @@ cmd_new() {
 
   "$devkit_dir/scripts/scaffold-module.sh" "$folder" "$id" "$name" "${package:-$id}" "$version"
   echo "Adding the Gradle wrapper..."
-  in_container "$(cd "$folder" && pwd -P)" gradle --no-daemon --quiet wrapper < /dev/null
+  run_gradle "$(cd "$folder" && pwd -P)" --quiet wrapper < /dev/null
 
   cat <<EOF2
 
