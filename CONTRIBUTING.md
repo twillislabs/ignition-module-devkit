@@ -27,7 +27,7 @@ what was verified.
 
 ## Checks
 
-Run these before every commit; CI runs the same ones. They need Docker, `make` and `jq`.
+Run these before every commit; CI runs the same ones. They need Docker, `make`, `jq` and `openssl`.
 
 ```bash
 make lint

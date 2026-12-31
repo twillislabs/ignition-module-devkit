@@ -10,7 +10,7 @@ devkit deploy            # build it and load it on a local test gateway
 
 ## Install
 
-You need Docker with Compose v2, `git`, `make` and `curl`, on Linux, macOS or WSL.
+You need Docker with Compose v2, `git`, `make`, `curl` and `openssl`, on Linux, macOS or WSL.
 
 ```bash
 git clone https://github.com/twillislabs/ignition-module-devkit
@@ -64,6 +64,7 @@ And these from any folder:
 | Command | What it does |
 |---|---|
 | `devkit new <folder>` | Create a module; `devkit help` lists the options |
+| `devkit cert` | Create the signing certificate, or show the one you have |
 | `devkit gateway start`, `stop` or `logs` | Control the Ignition 8 test gateway; add `2027` for the other one |
 
 ## What is in a module
@@ -130,9 +131,12 @@ To change the devkit's versions, run `cp .env.example .env` in the devkit folder
 devkit sign
 ```
 
-The first run creates a self-signed certificate in the devkit's `certs/` folder. The signed `.modl` file is in the module's `build/` folder; upload it on the gateway's module page.
+If you have no signing certificate yet, this helps you create one: it asks for your name or company and a password. All your modules share it. The signed `.modl` file is in the module's `build/` folder; upload it on the gateway's module page.
 
-A self-signed certificate is fine for your own gateways. To use your own, replace `certs/module-signing.p12` and `certs/module-signing.chain.p7b`, and set `CERT_PASSWORD` and `KEY_ALIAS` in the environment when you sign. Keep `certs/` private.
+- `devkit cert` shows the certificate you have, or creates one without signing anything.
+- If you chose a password, `devkit sign` asks for it. In scripts, set `CERT_PASSWORD` instead.
+- The certificate is in the devkit's `certs/` folder. Back it up and keep it private: gateways ask to trust a module again when its certificate changes.
+- The new certificate is self-signed, which is fine for your own gateways. To use one from a certificate authority, put it in `certs/` as `module-signing.p12` and `module-signing.chain.p7b`, and set `KEY_ALIAS` to its alias in the keystore.
 
 ## The test gateways
 

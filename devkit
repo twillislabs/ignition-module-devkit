@@ -23,9 +23,13 @@ Inside a module's folder:
   build                     Build the module
   deploy                    Build it and load it on the test gateway
   undeploy                  Remove it from the test gateway
-  sign                      Build and sign it for other gateways
+  sign                      Build and sign it for other gateways; helps you create
+                            a signing certificate if there is none
   gradle <arguments>        Run any Gradle task
   shell                     Open a shell in the build container
+
+Signing certificate, shared by all modules:
+  cert                      Create it, or show the one you have
 
 Test gateways, shared by all modules:
   gateway start | stop | logs         Ignition 8 (http://localhost:18088)
@@ -165,14 +169,97 @@ Created '$name' ($id) in $folder. Next:
 EOF2
 }
 
-cmd_sign() {
-  local module_dir="$1" password="${CERT_PASSWORD:-changeit}" alias="${KEY_ALIAS:-modulesign}"
-  local built signed
-  if [[ ! -f "$devkit_dir/certs/module-signing.p12" ]]; then
-    echo "No signing certificate yet. Creating a self-signed one in $devkit_dir/certs..."
-    "$devkit_dir/scripts/generate-signing-cert.sh" "$devkit_dir/certs" module-signing \
-      "Ignition Module Dev Signing" "$alias" "$password"
+keystore="$devkit_dir/certs/module-signing.p12"
+cert_chain="$devkit_dir/certs/module-signing.chain.p7b"
+signing_password="${CERT_PASSWORD:-changeit}"
+
+has_certificate() {
+  [[ -f "$keystore" && -f "$cert_chain" ]] && return
+  # Never overwrite half of someone's own certificate.
+  [[ ! -e "$keystore" && ! -e "$cert_chain" ]] \
+    || die "$devkit_dir/certs needs both module-signing.p12 and module-signing.chain.p7b, but has only one."
+  return 1
+}
+
+create_certificate() {
+  local name="Ignition Module Dev Signing" answer repeated
+  command -v openssl > /dev/null || die "install openssl to create a certificate."
+  if [[ -t 0 ]]; then
+    cat <<EOF2
+There is no signing certificate yet. This creates a self-signed one, which all
+your modules share. A gateway asks to trust it when you install a module.
+
+EOF2
+    while true; do
+      read -r -p "Your name or company, shown on the gateway [$name]: " answer
+      [[ "$answer" == */* ]] || break
+      echo "The name cannot contain '/'."
+    done
+    name="${answer:-$name}"
+    while [[ -z "${CERT_PASSWORD:-}" ]]; do
+      read -r -s -p "Password for the signing key [changeit]: " answer
+      echo
+      [[ -n "$answer" ]] || break
+      if ((${#answer} < 6)); then
+        echo "Use at least 6 characters."
+        continue
+      fi
+      read -r -s -p "Repeat the password: " repeated
+      echo
+      if [[ "$answer" == "$repeated" ]]; then
+        signing_password="$answer"
+        break
+      fi
+      echo "The passwords are different. Try again."
+    done
+    echo
+  else
+    echo "No signing certificate yet. Creating a self-signed one."
   fi
+  "$devkit_dir/scripts/generate-signing-cert.sh" "$devkit_dir/certs" module-signing \
+    "$name" "${KEY_ALIAS:-modulesign}" "$signing_password"
+  cat <<EOF2
+
+Back up $devkit_dir/certs and keep it private. Sign new versions of a module
+with the same certificate, or gateways ask to trust it again.
+EOF2
+}
+
+password_is_wrong() {
+  local output
+  output="$(DEVKIT_CERT_PASSWORD="$signing_password" openssl pkcs12 -in "$keystore" \
+    -passin env:DEVKIT_CERT_PASSWORD -nokeys -noout 2>&1)" && return 1
+  # Other errors, such as an old encryption, are for the signing tool to judge.
+  [[ "$output" == *"invalid password"* ]]
+}
+
+ask_password() {
+  command -v openssl > /dev/null || return 0
+  while password_is_wrong; do
+    [[ -z "${CERT_PASSWORD:-}" ]] || die "CERT_PASSWORD is not the password of $keystore."
+    [[ -t 0 ]] || die "set CERT_PASSWORD to the password of $keystore."
+    read -r -s -p "Password for the signing key: " signing_password || die "no password given."
+    echo
+  done
+}
+
+cmd_cert() {
+  if has_certificate; then
+    echo "Certificate in $devkit_dir/certs:"
+    openssl pkcs7 -inform DER -in "$cert_chain" -print_certs 2> /dev/null \
+      | openssl x509 -noout -subject -enddate -fingerprint -sha1
+    echo "To replace it, move that folder away and run 'devkit cert' again."
+  else
+    create_certificate
+  fi
+}
+
+cmd_sign() {
+  local module_dir="$1" password alias="${KEY_ALIAS:-modulesign}"
+  local built signed
+  has_certificate || create_certificate
+  ask_password
+  password="$signing_password"
   if [[ ! -f "$devkit_dir/tools/module-signer.jar" ]]; then
     "$devkit_dir/scripts/download-module-signer.sh" "$devkit_dir/tools/module-signer.jar"
   fi
@@ -241,6 +328,7 @@ case "$command" in
   help | -h | --help) usage ;;
   new) cmd_new "$@" ;;
   gateway) cmd_gateway "$@" ;;
+  cert) cmd_cert ;;
   build | deploy | undeploy | sign | gradle | shell)
     module_dir="$(find_module)"
     case "$command" in

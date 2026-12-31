@@ -14,6 +14,8 @@ cert_password="$5"
 days="${6:-825}"
 
 mkdir -p "$cert_dir"
+# The keystore must not be readable by others.
+umask 077
 
 key_pem="$cert_dir/$cert_name.key.pem"
 cert_pem="$cert_dir/$cert_name.cert.pem"
@@ -26,12 +28,15 @@ openssl req -x509 -newkey rsa:3072 -sha256 -nodes \
   -days "$days" \
   -subj "/CN=$cert_cn"
 
-openssl pkcs12 -export \
+DEVKIT_CERT_PASSWORD="$cert_password" openssl pkcs12 -export \
   -inkey "$key_pem" \
   -in "$cert_pem" \
   -name "$key_alias" \
   -out "$keystore_p12" \
-  -passout "pass:$cert_password"
+  -passout env:DEVKIT_CERT_PASSWORD
+
+# The keystore has the key, protected by the password. Keep no open copy.
+rm -f "$key_pem"
 
 openssl crl2pkcs7 -nocrl \
   -certfile "$cert_pem" \
@@ -40,6 +45,5 @@ openssl crl2pkcs7 -nocrl \
 
 echo "Generated signing assets:"
 echo "  Certificate: $cert_pem"
-echo "  Private key: $key_pem"
 echo "  PKCS12 keystore: $keystore_p12"
 echo "  PKCS7 chain: $chain_p7b"
