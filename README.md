@@ -1,443 +1,134 @@
-# Ignition Module Development Container
+# Ignition module devkit
 
-This project provides a Docker Compose-based development environment for building Ignition modules.
-
-## What you get
-
-- Reproducible JDK 17 build container (`dev` service)
-- Gradle preinstalled in the image
-- Non-root container user (configurable UID/GID)
-- Persistent Gradle and Maven caches
-- `make scaffold-module` generator for creating new module scaffolds on demand
-- Modules are scaffolded under `modules/` for organization
-- `make cert-generate` helper to create local signing cert assets
-- `make signer-download` helper to fetch latest IA module-signer jar from IA Nexus
-- `make module-set-license` helper to adjust module licensing mode
-- `make deploy` to build a module and load it on the test gateway
-- Optional Ignition Gateway container for local module testing (`gateway` profile)
-
-## Prerequisites
-
-- Docker Engine + Docker Compose v2
-
-## Recommended workflow (fork + track your module)
-
-1. Fork this repository to your own Git hosting account.
-2. Clone your fork locally and create a feature branch.
-3. Scaffold your module under `modules/` using the commands below.
-4. When you are ready to version your module in your fork, remove `modules/` from `.gitignore`.
-
-Example:
+Create, build and test [Ignition](https://inductiveautomation.com/) modules without installing Java or Gradle. Everything runs in Docker, and each module stays in its own folder and its own repository.
 
 ```bash
-git clone <your-fork-url>
+devkit new my-module     # create a module
+cd my-module
+devkit deploy            # build it and load it on a local test gateway
+```
+
+## Install
+
+You need Docker with Compose v2, `git`, `make` and `curl`, on Linux, macOS or WSL.
+
+```bash
+git clone https://github.com/twillislabs/ignition-module-devkit
 cd ignition-module-devkit
-git switch -c feat/my-module
-sed -i '/^modules\/$/d' .gitignore
-git add .gitignore modules/
-git commit -m "chore: track modules in this fork"
+make install
 ```
 
-To change the devkit itself, see [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, commit and pull request rules.
+This links the `devkit` command into `~/.local/bin`. If your shell does not find it, add that folder to your `PATH`. To update the devkit, run `git pull` in this folder.
 
-## Files
+## Your first module
 
-- `Dockerfile.dev`
-- `docker-compose.yml`
-- `.env.example`
-- `scripts/scaffold-module.sh`
-- `scripts/generate-signing-cert.sh`
-- `scripts/download-module-signer.sh`
-- `scripts/set-module-license.sh`
-- `scripts/sign-module.sh`
-- `scripts/deploy-module.sh`, `scripts/stage-module.sh`, `scripts/gateway-entrypoint.sh`
-- `scripts/check-commits.sh`
-- `tests/test-scripts.sh`
-
-## Quick start
-
-1. Copy environment defaults:
+**1. Create it**, in any folder outside the devkit:
 
 ```bash
-cp .env.example .env
+devkit new my-module --id com.acme.mymodule --name "My Module"
+cd my-module
+git init
 ```
 
-2. On Linux, write your host UID/GID values into `.env` to avoid permissions issues:
+The first run also builds the build container, so it takes longer.
+
+**2. Deploy it:**
 
 ```bash
-sed -i "s/^UID=.*/UID=$(id -u)/" .env
-sed -i "s/^GID=.*/GID=$(id -g)/" .env
+devkit deploy
 ```
 
-3. Build and start the dev container:
+This builds the module, starts the test gateway and waits until the module is running. If it does not start, you see the errors from the gateway's log.
+
+**3. Look at it.** Open <http://localhost:18088> and sign in as `admin` with the password `password`. The new module is in the gateway's module list. It does nothing yet.
+
+**4. Make it do something.** Edit `gateway/src/main/java/.../MyModuleGatewayHook.java`. Its `startup` method runs when the gateway starts the module. Run `devkit deploy` again to see the change.
+
+The [Ignition SDK guide](https://www.sdk-docs.inductiveautomation.com/) and [example modules](https://github.com/inductiveautomation/ignition-sdk-examples) show what a module can do.
+
+## Commands
+
+Run these anywhere inside a module's folder:
+
+| Command | What it does |
+|---|---|
+| `devkit build` | Build the module into `build/` |
+| `devkit deploy` | Build it and load it on the test gateway |
+| `devkit undeploy` | Remove it from the test gateway |
+| `devkit sign` | Build and sign it, for other gateways |
+| `devkit gradle <arguments>` | Run any Gradle task |
+| `devkit shell` | Open a shell in the build container |
+
+And these from any folder:
+
+| Command | What it does |
+|---|---|
+| `devkit new <folder>` | Create a module; `devkit help` lists the options |
+| `devkit gateway start`, `stop` or `logs` | Control the test gateway |
+
+## What is in a module
+
+| Path | Purpose |
+|---|---|
+| `gradle.properties` | ID, name, version, license and minimum Ignition version |
+| `build.gradle.kts` | Build settings, including which class Ignition starts |
+| `gateway/` | Code that runs on the gateway |
+| `common/` | Code shared between scopes |
+| `gradlew` | Gradle wrapper, so the module builds with only Java 17 and no devkit |
+
+The scaffold covers the gateway only. Designer, Vision client and Perspective parts have to be added by hand.
+
+## The Ignition version
+
+New modules and the test gateway use Ignition **8.3.11**. To change that, create a `.env` file in the devkit folder:
 
 ```bash
-docker compose build dev
-docker compose up -d dev
+cp .env.example .env     # then edit IGNITION_VERSION
 ```
 
-4. Create a hello-world module scaffold:
+For one module, use `devkit new my-module --ignition 8.3.6`. For an existing module, change `ignitionVersion` in its `gradle.properties`.
+
+A module does not load on a gateway older than its `ignitionVersion`, so build for the oldest version you support.
+
+| Ignition | Status |
+|---|---|
+| 8.3 | Supported |
+| 8.1 | Modules build. After the gateway's first start, approve deployed modules in its web UI |
+| 2027 | Not supported yet: it needs Java 25, and the build container has Java 17 |
+
+## Install a module on another gateway
 
 ```bash
-make scaffold-module MODULE_DIR=hello-world-module MODULE_ID=com.example.helloworld MODULE_NAME=HelloWorld MODULE_PACKAGE=com.example.helloworld
+devkit sign
 ```
 
-5. Build it:
+The first run creates a self-signed certificate in the devkit's `certs/` folder. The signed `.modl` file is in the module's `build/` folder; upload it on the gateway's module page.
 
-```bash
-make module-build MODULE_DIR=hello-world-module
-```
+A self-signed certificate is fine for your own gateways. To use your own, replace `certs/module-signing.p12` and `certs/module-signing.chain.p7b`, and set `CERT_PASSWORD` and `KEY_ALIAS` in the environment when you sign. Keep `certs/` private.
 
-Scaffolds are created under `modules/` (for example `modules/hello-world-module`).
-By default, `.gitignore` ignores `modules/` so generated module workspaces stay local.
+## The test gateway
 
-## Hello World walkthrough: compile, sign, and deploy
-
-1. Create the module scaffold:
-
-```bash
-make scaffold-module MODULE_DIR=hello-world-module MODULE_ID=com.example.helloworld MODULE_NAME=HelloWorld MODULE_PACKAGE=com.example.helloworld
-```
-
-2. Set license mode to free:
-
-```bash
-make module-set-license MODULE_DIR=hello-world-module MODULE_LICENSE_MODE=free
-```
-
-3. If you want paid/commercial behavior, switch to a paid-oriented mode:
-
-```bash
-make module-set-license MODULE_DIR=hello-world-module MODULE_LICENSE_MODE=proprietary
-```
-
-4. Compile the module:
-
-```bash
-make module-build MODULE_DIR=hello-world-module
-```
-
-Build output (`.modl`) is generated under `modules/hello-world-module/build/`.
-
-5. Generate signing assets and sign:
-
-```bash
-make cert-generate
-make sign-module MODULE_DIR=hello-world-module
-```
-
-The signed artifact is written to `modules/hello-world-module/build/` as `*.signed.modl`.
-
-6. Start a local gateway and deploy:
-
-```bash
-docker compose --profile gateway up -d gateway
-```
-
-Then open `http://localhost:18088`, sign in, go to `Config -> Modules -> Install or Upgrade`, and upload the `*.signed.modl` file.
-
-## Optional gateway for testing
-
-Start only when needed:
-
-```bash
-docker compose --profile gateway up -d gateway
-```
-
-Gateway endpoints:
-
-- Web UI: `http://localhost:18088`
-- Gateway network port: `18000`
-
-Default gateway admin password is set by `GATEWAY_ADMIN_PASSWORD` in `.env`.
-Both ports are published on `127.0.0.1` only, because the gateway has a default password and accepts unsigned modules.
-
-`IGNITION_VERSION` in `.env` (default `8.3.11`) sets both the gateway version and the SDK version of newly scaffolded modules. A module does not load on a gateway older than its `ignitionVersion`, so keep the two together. Existing modules keep the version in their `gradle.properties`.
-
-Ignition 2027.x needs Java 25 and is not supported yet; the dev container has Java 17.
-
-## Deploy to the test gateway
-
-```bash
-make deploy MODULE_DIR=hello-world-module
-```
-
-This builds the module, recreates the gateway container with it and waits until the module has started. No signing is needed. The gateway's data is kept.
-
-Deployed modules are staged in `gateway-modules/`. To remove one, delete its `.modl` and `.json` files there and run `docker compose --profile gateway up -d --force-recreate gateway`.
-
-`make deploy` is written for Ignition 8.3. On an 8.1 gateway that is already set up, approve the module in the gateway web UI.
-
-Stop gateway:
-
-```bash
-docker compose --profile gateway stop gateway
-```
-
-## Makefile shortcuts
-
-If you prefer `make` commands, use:
-
-```bash
-make help
-make dev-build
-make dev-up
-make dev-shell
-make scaffold-module MODULE_DIR=my-module MODULE_ID=com.acme.mymodule MODULE_NAME=MyModule
-make module-build
-make module-build MODULE_DIR=my-module
-make deploy MODULE_DIR=my-module
-make gradle-reset
-make module-set-license MODULE_DIR=my-module MODULE_LICENSE_MODE=free
-make cert-generate
-make signer-download
-make sign-help
-make sign-module MODULE_DIR=my-module
-make gateway-latest
-make gateway-8-1-52
-make gateway-stop
-make down
-make reset
-```
-
-- `make help` lists all available targets.
-- `make dev-build`, `make dev-up`, `make dev-shell` handle normal dev container flow.
-- `make scaffold-module ...` creates a new compile-ready module scaffold.
-- `make scaffold-module ...` uses `IGNITION_VERSION` from `.env` (default `8.3.11`); override it with `IGNITION_SDK_VERSION=x.y.z`, or `latest` for the newest final 8.x release.
-- `make module-build` compiles the module at `modules/MODULE_DIR` (defaults to `modules/hello-world-module`).
-- `make module-build MODULE_DIR=my-module` compiles `modules/my-module` (or pass `MODULE_DIR=modules/my-module`).
-- `make module-clean MODULE_DIR=my-module` cleans `modules/my-module`.
-- `make deploy ...` builds a module and loads it on the test gateway.
-- `make test` and `make lint` check the devkit's own scripts.
-- `make gradle-reset` removes the dev container and empties the Gradle/Maven caches. The test gateway is not touched.
-- `make module-set-license ...` updates `moduleLicense` in `modules/<module>/gradle.properties`.
-- `make cert-generate` creates a local self-signed cert + PKCS12 + PKCS7 chain in `certs/`.
-- `make signer-download` fetches the latest IA `module-signer.jar` into `tools/` using IA Nexus metadata.
-- `make sign-help` shows required signing variables.
-- `make sign-module ...` signs a built module using IA's official `module-signer` tool.
-- `make verify` checks Java/Gradle/user context in the dev container.
-- `make gateway-latest` starts gateway with `IGNITION_VERSION=latest`.
-- `make gateway-8-1-52` starts gateway pinned to `8.1.52`.
-- `make gateway-stop` stops the gateway container.
-- `make down` stops all services.
-- `make reset` fully resets compose state (containers, named volumes, local compose-built images). This deletes the test gateway's data.
-
-Scaffold example:
-
-```bash
-make scaffold-module \
-  MODULE_DIR=my-module \
-  MODULE_ID=com.acme.mymodule \
-  MODULE_NAME=MyModule \
-  MODULE_PACKAGE=com.acme.mymodule
-
-# Optional: use another SDK/requiredIgnitionVersion than IGNITION_VERSION
-make scaffold-module MODULE_DIR=my-module IGNITION_SDK_VERSION=8.3.3
-```
-
-License mode examples:
-
-```bash
-make module-set-license MODULE_DIR=my-module MODULE_LICENSE_MODE=free
-make module-set-license MODULE_DIR=my-module MODULE_LICENSE_MODE=apache
-make module-set-license MODULE_DIR=my-module MODULE_LICENSE_MODE=proprietary
-make module-set-license MODULE_DIR=my-module MODULE_LICENSE_MODE=trial
-make module-set-license MODULE_DIR=my-module MODULE_LICENSE_MODE=custom MODULE_LICENSE='My Commercial License'
-```
-
-## Module signing (official tool)
-
-1. Generate local certificate assets (dev/test signing):
-
-```bash
-make cert-generate
-```
-
-This creates:
-- `certs/module-signing.p12`
-- `certs/module-signing.chain.p7b`
-
-2. Build your module so an `.unsigned.modl` exists:
-
-```bash
-make module-build MODULE_DIR=my-module
-```
-
-3. Sign it:
-
-```bash
-make sign-module MODULE_DIR=my-module
-```
-
-Notes:
-- If `tools/module-signer.jar` is missing, `make sign-module` auto-downloads the latest signer from IA Nexus.
-- To prefetch the jar explicitly, run `make signer-download`.
-- If needed, you can override signer source variables (`MODULE_SIGNER_NEXUS_BASE`, `MODULE_SIGNER_GROUP_ID`, `MODULE_SIGNER_ARTIFACT_ID`, `MODULE_SIGNER_FALLBACK_URL`).
-- If `MODULE_IN` is omitted, the newest `*.unsigned.modl` under `modules/<module>/build` is used automatically.
-- If `MODULE_OUT` is omitted, output defaults to `<input>.signed.modl`.
-- To customize cert generation, run `make cert-help`.
-- To inspect signing variable defaults, run `make sign-help`.
-
-## Useful commands
-
-Open a shell in the dev container:
-
-```bash
-docker compose exec dev bash
-```
-
-Verify Java and Gradle:
-
-```bash
-docker compose exec dev java -version
-docker compose exec dev gradle -v
-```
-
-Stop all running services:
-
-```bash
-docker compose down
-```
-
-Full reset (remove containers, volumes, and local compose images):
-
-```bash
-docker compose --profile gateway down --volumes --remove-orphans --rmi local
-```
-
-## VS Code usage
-
-You can either:
-
-- Run commands from your host terminal with `docker compose exec ...`, or
-- Attach VS Code to the running `dev` container using the Dev Containers extension.
-
-## Notes
-
-- The gateway is configured for developer testing (unsigned module and developer upload flags enabled).
-- The gateway image defaults to `inductiveautomation/ignition:8.3.11` unless `IGNITION_VERSION` is set.
+- All modules share one gateway. Its data is kept when you deploy or stop it.
+- It can only be reached from this computer, because it has a default password and accepts unsigned modules.
+- Set `GATEWAY_ADMIN_PASSWORD` in `.env` before the first start to change the password.
+- To start over with an empty gateway, run `make reset` in the devkit folder. **This deletes the gateway's projects and settings.**
 
 ## Troubleshooting
 
-### `permission denied while trying to connect to the docker API at unix:///var/run/docker.sock`
+| Problem | What to do |
+|---|---|
+| `devkit: command not found` | Add `~/.local/bin` to your `PATH` |
+| `permission denied` for the Docker socket | On Linux, run `sudo usermod -aG docker $USER`, then log out and in |
+| `Cannot connect to the Docker daemon` | Start Docker |
+| Port 18088 or 18000 is in use | Stop the other program, or change the port in `docker-compose.yml` |
+| Gradle fails to load a native library, or its cache is broken | Run `make gradle-reset` in the devkit folder |
+| Files in the module belong to another user | Run `make dev-build` in the devkit folder with `UID` and `GID` in `.env` set to the output of `id -u` and `id -g` |
+| The module does not start | Run `devkit gateway logs`. Check that the hook class in `build.gradle.kts` exists, and that `ignitionVersion` is not newer than the gateway |
 
-Your user does not have permission to access the Docker daemon socket.
+## Working on the devkit
 
-Temporary workaround:
+`make help` lists the maintenance commands. The `make` targets for modules, such as `make module-build`, work on modules inside this repository's `modules/` folder. See [CONTRIBUTING.md](CONTRIBUTING.md) before changing anything.
 
-```bash
-sudo docker compose build dev
-```
+## License
 
-Recommended fix (Linux):
-
-```bash
-sudo usermod -aG docker $USER
-newgrp docker
-docker ps
-docker compose build dev
-```
-
-If `docker ps` still fails after `newgrp docker`, log out and back in (or reboot) and retry.
-
-### `docker: command not found` or `docker compose` fails
-
-Install Docker Engine and Docker Compose v2, then verify:
-
-```bash
-docker --version
-docker compose version
-```
-
-### `Cannot connect to the Docker daemon`
-
-Docker is installed but the daemon is not running.
-
-```bash
-sudo systemctl status docker
-sudo systemctl start docker
-docker ps
-```
-
-### `service "dev" is not running` when using `docker compose exec` / `make module-build`
-
-Start the dev container first:
-
-```bash
-docker compose up -d dev
-docker compose ps
-```
-
-### `Failed to load native library 'libnative-platform.so' for Linux amd64`
-
-This is usually a broken/corrupted Gradle native cache inside the Docker volume used by the dev container.
-
-Recover with:
-
-```bash
-make gradle-reset
-make dev-up
-make module-build MODULE_DIR=hello-world-module
-```
-
-### Module install error: `can't access property "moduleId", s is null`
-
-This is typically caused by an invalid `<hook>` entry in `module.xml` where the scope and hook class are swapped.
-
-In your module root `build.gradle.kts`, verify the `hooks` mapping uses:
-
-```kotlin
-hooks.putAll(
-    mapOf(
-        "com.example.yourmodule.gateway.YourGatewayHook" to "G"
-    )
-)
-```
-
-Then rebuild and upload the new `.modl`:
-
-```bash
-make module-build MODULE_DIR=hello-world-module
-```
-
-If it still fails, do a full reset and rebuild:
-
-```bash
-make reset
-make dev-build
-make dev-up
-make module-build MODULE_DIR=hello-world-module
-```
-
-### Host file ownership/permissions look wrong after container actions (Linux)
-
-Set host UID/GID in `.env`, rebuild, and restart:
-
-```bash
-cp .env.example .env
-sed -i "s/^UID=.*/UID=$(id -u)/" .env
-sed -i "s/^GID=.*/GID=$(id -g)/" .env
-docker compose build --no-cache dev
-docker compose up -d dev
-```
-
-If `.env` already exists, update `UID`/`GID` values instead of appending duplicates.
-
-### Gateway container fails to start because ports are in use
-
-The project maps:
-- `127.0.0.1:18088 -> 8088` (Gateway web UI)
-- `127.0.0.1:18000 -> 8000` (Gateway network port)
-
-Find and stop the conflicting process, or change the host-side ports in `docker-compose.yml`.
-
-### Build fails with low disk space / cache issues
-
-Clean unused Docker data, then rebuild:
-
-```bash
-docker system df
-docker system prune -f
-docker volume prune -f
-docker compose build dev
-```
+[Apache 2.0](LICENSE)

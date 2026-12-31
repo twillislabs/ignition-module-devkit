@@ -75,6 +75,15 @@ cat > "$module_dir/LICENSE.txt" <<EOF2
 Apache-2.0
 EOF2
 
+cat > "$module_dir/.gitignore" <<EOF2
+.gradle/
+build/
+.idea/
+.vscode/
+*.p12
+*.pem
+EOF2
+
 cat > "$module_dir/settings.gradle.kts" <<EOF2
 pluginManagement {
     repositories {

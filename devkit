@@ -1,0 +1,205 @@
+#!/usr/bin/env bash
+# Create, build, sign and deploy Ignition modules that live in their own
+# folders. Run `devkit help` for usage.
+set -euo pipefail
+
+devkit_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd -P)"
+
+usage() {
+  cat <<'EOF2'
+Usage: devkit <command> [options]
+
+Create a module:
+  new <folder> [options]    Create a module in a new folder
+      --id <id>             Module ID (default: com.example.<folder>)
+      --name <name>         Display name (default: from the folder name)
+      --package <package>   Java package (default: the module ID)
+      --ignition <version>  Ignition version to build for (default: the devkit's)
+
+Inside a module's folder:
+  build                     Build the module
+  deploy                    Build it and load it on the test gateway
+  undeploy                  Remove it from the test gateway
+  sign                      Build and sign it for other gateways
+  gradle <arguments>        Run any Gradle task
+  shell                     Open a shell in the build container
+
+Test gateway (http://localhost:18088, shared by all modules):
+  gateway start | stop | logs
+EOF2
+}
+
+die() {
+  echo "Error: $*" >&2
+  exit 1
+}
+
+# Compose always runs for the devkit's own project, whatever the current folder.
+compose() {
+  env UID="$(id -u)" GID="$(id -g)" \
+    docker compose --project-directory "$devkit_dir" -f "$devkit_dir/docker-compose.yml" "$@"
+}
+
+# Run a command in a build container that is removed afterwards. The module is
+# at /module and the devkit at /workspace.
+in_container() { # <module_dir> <command>...
+  local module_dir="$1" tty=()
+  shift
+  [[ -t 0 && -t 1 ]] || tty=(-T)
+  compose run --rm --no-deps ${tty[@]+"${tty[@]}"} -v "$module_dir:/module" -w /module dev "$@"
+}
+
+find_module() {
+  local dir
+  dir="$(pwd -P)"
+  while [[ "$dir" != / ]]; do
+    if grep -qs '^moduleId=' "$dir/gradle.properties"; then
+      printf '%s' "$dir"
+      return
+    fi
+    dir="$(dirname "$dir")"
+  done
+  die "not inside a module folder. Create one with 'devkit new <folder>'."
+}
+
+# Prefer the module's own Gradle version.
+run_gradle() { # <module_dir> <arguments>...
+  local module_dir="$1" gradle=gradle
+  shift
+  [[ -f "$module_dir/gradlew" ]] && gradle=./gradlew
+  in_container "$module_dir" "$gradle" --no-daemon "$@"
+}
+
+default_ignition_version() {
+  local file version
+  if [[ -n "${IGNITION_VERSION:-}" ]]; then
+    printf '%s' "$IGNITION_VERSION"
+    return
+  fi
+  for file in "$devkit_dir/.env" "$devkit_dir/.env.example"; do
+    [[ -f "$file" ]] || continue
+    version="$(sed -n 's/^IGNITION_VERSION=//p' "$file" | tail -n 1)"
+    if [[ -n "$version" ]]; then
+      printf '%s' "$version"
+      return
+    fi
+  done
+}
+
+cmd_new() {
+  local folder="" id="" name="" package="" version="" base
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --id | --name | --package | --ignition)
+        [[ $# -ge 2 && -n "$2" ]] || die "$1 needs a value."
+        case "$1" in
+          --id) id="$2" ;;
+          --name) name="$2" ;;
+          --package) package="$2" ;;
+          --ignition) version="$2" ;;
+        esac
+        shift 2
+        ;;
+      -*) die "unknown option '$1'. See 'devkit help'." ;;
+      *)
+        [[ -z "$folder" ]] || die "unexpected argument '$1'."
+        folder="$1"
+        shift
+        ;;
+    esac
+  done
+  [[ -n "$folder" ]] || die "give a folder name: devkit new <folder>"
+
+  base="$(basename "$folder")"
+  if [[ -z "$id" ]]; then
+    id="com.example.$(tr '[:upper:]' '[:lower:]' <<< "$base" | tr -cd '[:alnum:]')"
+  fi
+  if [[ -z "$name" ]]; then
+    name="$(awk -F '[^[:alnum:]]+' '{ for (i = 1; i <= NF; i++) printf "%s%s", toupper(substr($i, 1, 1)), substr($i, 2) }' <<< "$base")"
+  fi
+
+  "$devkit_dir/scripts/scaffold-module.sh" "$folder" "$id" "$name" "${package:-$id}" "${version:-$(default_ignition_version)}"
+  echo "Adding the Gradle wrapper..."
+  in_container "$(cd "$folder" && pwd -P)" gradle --no-daemon --quiet wrapper < /dev/null
+
+  cat <<EOF2
+
+Created '$name' ($id) in $folder. Next:
+  cd $folder
+  git init
+  devkit deploy
+EOF2
+}
+
+cmd_sign() {
+  local module_dir="$1" password="${CERT_PASSWORD:-changeit}" alias="${KEY_ALIAS:-modulesign}"
+  local built signed
+  if [[ ! -f "$devkit_dir/certs/module-signing.p12" ]]; then
+    echo "No signing certificate yet. Creating a self-signed one in $devkit_dir/certs..."
+    "$devkit_dir/scripts/generate-signing-cert.sh" "$devkit_dir/certs" module-signing \
+      "Ignition Module Dev Signing" "$alias" "$password"
+  fi
+  if [[ ! -f "$devkit_dir/tools/module-signer.jar" ]]; then
+    "$devkit_dir/scripts/download-module-signer.sh" "$devkit_dir/tools/module-signer.jar"
+  fi
+
+  run_gradle "$module_dir" clean build
+  built="$(cd "$module_dir/build" && find . -maxdepth 1 -name '*.unsigned.modl' | head -n 1)"
+  [[ -n "$built" ]] || die "the build made no '*.unsigned.modl'."
+  built="${built#./}"
+  signed="${built%%.unsigned*}.modl"
+  in_container "$module_dir" java -jar /workspace/tools/module-signer.jar \
+    -keystore=/workspace/certs/module-signing.p12 "-keystore-pwd=$password" \
+    "-alias=$alias" "-alias-pwd=$password" \
+    -chain=/workspace/certs/module-signing.chain.p7b \
+    "-module-in=/module/build/$built" "-module-out=/module/build/$signed"
+  echo "Signed module: $module_dir/build/$signed"
+}
+
+cmd_undeploy() {
+  local id
+  id="$(sed -n 's/^moduleId=//p' "$1/gradle.properties" | tail -n 1)"
+  [[ -f "$devkit_dir/gateway-modules/$id.modl" ]] || die "'$id' is not deployed."
+  rm -f "$devkit_dir/gateway-modules/$id.modl" "$devkit_dir/gateway-modules/$id.json"
+  if [[ -n "$(compose --profile gateway ps -q gateway)" ]]; then
+    compose --profile gateway up -d --force-recreate gateway
+  fi
+  echo "Removed '$id' from the test gateway."
+}
+
+cmd_gateway() {
+  case "${1:-}" in
+    start)
+      compose --profile gateway up -d gateway
+      echo "Gateway: http://localhost:18088 (it takes about a minute to start)"
+      ;;
+    stop) compose --profile gateway stop gateway ;;
+    logs) compose --profile gateway logs -f gateway ;;
+    *) die "use 'devkit gateway start', 'stop' or 'logs'." ;;
+  esac
+}
+
+command="${1:-help}"
+[[ $# -gt 0 ]] && shift
+
+case "$command" in
+  help | -h | --help) usage ;;
+  new) cmd_new "$@" ;;
+  gateway) cmd_gateway "$@" ;;
+  build | deploy | undeploy | sign | gradle | shell)
+    module_dir="$(find_module)"
+    case "$command" in
+      build) run_gradle "$module_dir" clean build "$@" ;;
+      deploy)
+        run_gradle "$module_dir" clean build
+        cd "$devkit_dir"
+        ./scripts/deploy-module.sh "$module_dir"
+        ;;
+      undeploy) cmd_undeploy "$module_dir" ;;
+      sign) cmd_sign "$module_dir" ;;
+      gradle) run_gradle "$module_dir" "$@" ;;
+      shell) in_container "$module_dir" bash ;;
+    esac
+    ;;
+  *) die "unknown command '$command'. See 'devkit help'." ;;
+esac
