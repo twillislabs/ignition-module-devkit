@@ -14,7 +14,8 @@ Create a module:
       --id <id>             Module ID (default: com.example.<folder>)
       --name <name>         Display name (default: from the folder name)
       --package <package>   Java package (default: the module ID)
-      --ignition <version>  Ignition version to build for (default: the devkit's)
+      --ignition <version>  Ignition version to build for (default: the devkit's);
+                            2027 means the devkit's 2027 version
 
 Inside a module's folder:
   build                     Build the module
@@ -24,8 +25,9 @@ Inside a module's folder:
   gradle <arguments>        Run any Gradle task
   shell                     Open a shell in the build container
 
-Test gateway (http://localhost:18088, shared by all modules):
-  gateway start | stop | logs
+Test gateways, shared by all modules:
+  gateway start | stop | logs         Ignition 8 (http://localhost:18088)
+  gateway start | stop | logs 2027    Ignition 2027 (http://localhost:18089)
 EOF2
 }
 
@@ -43,10 +45,20 @@ compose() {
 # Run a command in a build container that is removed afterwards. The module is
 # at /module and the devkit at /workspace.
 in_container() { # <module_dir> <command>...
-  local module_dir="$1" tty=()
+  local module_dir="$1" tty=() java_home=/opt/java/openjdk
+  is_2027 "$(module_property "$module_dir" ignitionVersion)" && java_home=/opt/java/25
   shift
   [[ -t 0 && -t 1 ]] || tty=(-T)
-  compose run --rm --no-deps ${tty[@]+"${tty[@]}"} -v "$module_dir:/module" -w /module dev "$@"
+  compose run --rm --no-deps -e "JAVA_HOME=$java_home" ${tty[@]+"${tty[@]}"} -v "$module_dir:/module" -w /module dev "$@"
+}
+
+module_property() { # <module_dir> <name>
+  sed -n "s/^$2=//p" "$1/gradle.properties" | tail -n 1
+}
+
+# Ignition 2027 and later: Java 25 and a gateway of its own.
+is_2027() { # <ignition_version>
+  [[ "$1" =~ ^([0-9]+)\. ]] && ((BASH_REMATCH[1] >= 2027))
 }
 
 find_module() {
@@ -70,20 +82,28 @@ run_gradle() { # <module_dir> <arguments>...
   in_container "$module_dir" "$gradle" --no-daemon "$@"
 }
 
-default_ignition_version() {
+# A version setting: from the environment, then .env, then the default.
+setting() { # <name>
   local file version
-  if [[ -n "${IGNITION_VERSION:-}" ]]; then
-    printf '%s' "$IGNITION_VERSION"
+  if [[ -n "${!1:-}" ]]; then
+    printf '%s' "${!1}"
     return
   fi
   for file in "$devkit_dir/.env" "$devkit_dir/.env.example"; do
     [[ -f "$file" ]] || continue
-    version="$(sed -n 's/^IGNITION_VERSION=//p' "$file" | tail -n 1)"
+    version="$(sed -n "s/^$1=//p" "$file" | tail -n 1)"
     if [[ -n "$version" ]]; then
       printf '%s' "$version"
       return
     fi
   done
+}
+
+# The Ignition 8 gateway must not run 2027: that would upgrade its data for good.
+check_gateway_version() {
+  if is_2027 "$(setting IGNITION_VERSION)"; then
+    die "IGNITION_VERSION is for Ignition 8. Set IGNITION_2027_VERSION instead."
+  fi
 }
 
 cmd_new() {
@@ -118,7 +138,12 @@ cmd_new() {
     name="$(awk -F '[^[:alnum:]]+' '{ for (i = 1; i <= NF; i++) printf "%s%s", toupper(substr($i, 1, 1)), substr($i, 2) }' <<< "$base")"
   fi
 
-  "$devkit_dir/scripts/scaffold-module.sh" "$folder" "$id" "$name" "${package:-$id}" "${version:-$(default_ignition_version)}"
+  case "$version" in
+    "") version="$(setting IGNITION_VERSION)" ;;
+    2027) version="$(setting IGNITION_2027_VERSION)" ;;
+  esac
+
+  "$devkit_dir/scripts/scaffold-module.sh" "$folder" "$id" "$name" "${package:-$id}" "$version"
   echo "Adding the Gradle wrapper..."
   in_container "$(cd "$folder" && pwd -P)" gradle --no-daemon --quiet wrapper < /dev/null
 
@@ -157,24 +182,45 @@ cmd_sign() {
 }
 
 cmd_undeploy() {
-  local id
-  id="$(sed -n 's/^moduleId=//p' "$1/gradle.properties" | tail -n 1)"
-  [[ -f "$devkit_dir/gateway-modules/$id.modl" ]] || die "'$id' is not deployed."
-  rm -f "$devkit_dir/gateway-modules/$id.modl" "$devkit_dir/gateway-modules/$id.json"
-  if [[ -n "$(compose --profile gateway ps -q gateway)" ]]; then
-    compose --profile gateway up -d --force-recreate gateway
+  local id service=gateway staging_dir="$devkit_dir/gateway-modules"
+  id="$(module_property "$1" moduleId)"
+  if is_2027 "$(module_property "$1" ignitionVersion)"; then
+    service=gateway-2027 staging_dir="$staging_dir/2027"
+  fi
+  [[ -f "$staging_dir/$id.modl" ]] || die "'$id' is not deployed."
+  rm -f "$staging_dir/$id.modl" "$staging_dir/$id.json"
+  if [[ -n "$(compose --profile gateway ps -q "$service")" ]]; then
+    compose --profile gateway up -d --force-recreate "$service"
   fi
   echo "Removed '$id' from the test gateway."
 }
 
+cmd_deploy() {
+  local service=gateway
+  if is_2027 "$(module_property "$1" ignitionVersion)"; then
+    service=gateway-2027
+  else
+    check_gateway_version
+  fi
+  run_gradle "$1" clean build
+  cd "$devkit_dir"
+  ./scripts/deploy-module.sh "$1" "$service"
+}
+
 cmd_gateway() {
+  local service=gateway port=18088
+  case "${2:-}" in
+    "") check_gateway_version ;;
+    2027) service=gateway-2027 port=18089 ;;
+    *) die "unknown gateway '$2'. Use '2027', or nothing for Ignition 8." ;;
+  esac
   case "${1:-}" in
     start)
-      compose --profile gateway up -d gateway
-      echo "Gateway: http://localhost:18088 (it takes about a minute to start)"
+      compose --profile gateway up -d "$service"
+      echo "Gateway: http://localhost:$port (it takes about a minute to start)"
       ;;
-    stop) compose --profile gateway stop gateway ;;
-    logs) compose --profile gateway logs -f gateway ;;
+    stop) compose --profile gateway stop "$service" ;;
+    logs) compose --profile gateway logs -f "$service" ;;
     *) die "use 'devkit gateway start', 'stop' or 'logs'." ;;
   esac
 }
@@ -190,11 +236,7 @@ case "$command" in
     module_dir="$(find_module)"
     case "$command" in
       build) run_gradle "$module_dir" clean build "$@" ;;
-      deploy)
-        run_gradle "$module_dir" clean build
-        cd "$devkit_dir"
-        ./scripts/deploy-module.sh "$module_dir"
-        ;;
+      deploy) cmd_deploy "$module_dir" ;;
       undeploy) cmd_undeploy "$module_dir" ;;
       sign) cmd_sign "$module_dir" ;;
       gradle) run_gradle "$module_dir" "$@" ;;

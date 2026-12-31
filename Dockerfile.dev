@@ -1,9 +1,14 @@
+# Ignition 2027 needs Java 25; Ignition 8 uses Java 17, the default here.
+FROM eclipse-temurin:25-jdk-jammy@sha256:511b1bc3d37a73f53a66a5bb38f15ec4564214eb4db3ecc3dad364352e7429e5 AS jdk25
+
 FROM eclipse-temurin:17-jdk-jammy@sha256:2d05c919f87a3ebcd4853d595f323f75b05f545bf61bf3ad811cdfaa1d8ae328
 
 ARG UID=1000
 ARG GID=1000
 ARG USERNAME=dev
-ARG GRADLE_VERSION=8.10.2
+ARG GRADLE_VERSION=9.9.4
+
+COPY --from=jdk25 /opt/java/openjdk /opt/java/25
 
 RUN apt-get update \
   && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \

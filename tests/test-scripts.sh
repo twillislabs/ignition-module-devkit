@@ -17,19 +17,19 @@ check() { # <description> <expected> <actual>
 }
 contains() { grep -qF -- "$2" <<< "$1" && echo yes || echo no; }
 
-# --- "latest" skips betas, release candidates, snapshots and 2027.x
+# --- "latest" skips betas, release candidates and snapshots
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/curl" <<'EOF2'
 #!/usr/bin/env bash
 echo '<latest>2027.2.0-beta5</latest>
 <release>2027.2.0-beta5</release>'
-for v in 8.1.57 8.3.9 8.3.11 8.3.10 8.3.12-rc1 8.3.12-SNAPSHOT 2027.2.0-beta5 2027.2.0; do
+for v in 8.1.57 8.3.9 8.3.11 8.3.10 8.3.12-rc1 8.3.12-SNAPSHOT 2027.2.0-beta5; do
   echo "<version>$v</version>"
 done
 EOF2
 chmod +x "$tmp/bin/curl"
 PATH="$tmp/bin:$PATH" ./scripts/scaffold-module.sh "$tmp/mod" com.example.test Test com.example.test latest > /dev/null
-check "latest is the newest final 8.x" "ignitionVersion=8.3.11" "$(grep ^ignitionVersion "$tmp/mod/gradle.properties")"
+check "latest is the newest final release" "ignitionVersion=8.3.11" "$(grep ^ignitionVersion "$tmp/mod/gradle.properties")"
 
 # --- One version for the SDK and the gateway
 mkdir "$tmp/make"
@@ -45,7 +45,7 @@ check "gradle-reset removes no volumes" no "$(contains "$reset" --volumes)"
 check "gradle-reset does not touch the gateway" no "$(contains "$reset" gateway)"
 
 # --- The gateway is published on localhost only
-check "gateway ports on 127.0.0.1" 2 "$(grep -cE '^ +- "127\.0\.0\.1:[0-9]+:[0-9]+"' docker-compose.yml)"
+check "gateway ports on 127.0.0.1" 4 "$(grep -cE '^ +- "127\.0\.0\.1:[0-9]+:[0-9]+"' docker-compose.yml)"
 check "no ports on all interfaces" 0 "$(grep -cE '^ +- "[0-9]+:[0-9]+"' docker-compose.yml)"
 
 # --- Staging
@@ -106,6 +106,21 @@ check "Gradle runs through the module's wrapper" yes "$(contains "$(cat "$DOCKER
 check "build refuses a folder that is no module" yes "$(contains "$(devkit "$work" build)" "not inside a module folder")"
 check "undeploy refuses a module that is not deployed" yes "$(contains "$(devkit "$work/my-module" undeploy)" "is not deployed")"
 check "unknown commands are refused" yes "$(contains "$(devkit "$work" nonsense)" "unknown command")"
+devkit "$work/my-module" build > /dev/null
+check "Ignition 8 builds with Java 17" yes "$(contains "$(cat "$DOCKER_LOG")" "JAVA_HOME=/opt/java/openjdk")"
+
+# --- Ignition 2027
+IGNITION_2027_VERSION=2027.2.0-beta5 devkit "$work" new next --ignition 2027 > /dev/null
+check "--ignition 2027 uses the 2027 setting" "ignitionVersion=2027.2.0-beta5" "$(grep ^ignitionVersion "$work/next/gradle.properties")"
+check "2027 builds with Java 25" yes "$(contains "$(cat "$DOCKER_LOG")" "JAVA_HOME=/opt/java/25")"
+devkit "$work" gateway start 2027 > /dev/null
+check "2027 has its own gateway" yes "$(contains "$(cat "$DOCKER_LOG")" "up -d gateway-2027")"
+check "2027 has its own data" 1 "$(grep -c -- '- gateway-2027-data:/usr/local/bin/ignition/data' docker-compose.yml)"
+check "unknown gateways are refused" yes "$(contains "$(devkit "$work" gateway start 9)" "unknown gateway")"
+output="$(cd "$work" && PATH="$tmp/bin:$PATH" IGNITION_VERSION=2027.2.0 "$root/devkit" gateway start 2>&1)"
+check "the Ignition 8 gateway refuses 2027" yes "$(contains "$output" "IGNITION_VERSION is for Ignition 8")"
+
+# --- Installing
 make -s install INSTALL_DIR="$tmp/installed" > /dev/null
 check "install links the command" "$root/devkit" "$(readlink "$tmp/installed/devkit")"
 

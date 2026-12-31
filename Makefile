@@ -93,13 +93,13 @@ module-set-license:
 	./scripts/set-module-license.sh "$(MODULE_PATH)" "$(MODULE_LICENSE_MODE)" "$(MODULE_LICENSE)"
 
 module-build:
-	docker compose exec dev bash -lc 'cd /workspace/$(MODULE_PATH) && gradle clean build'
+	cd "$(MODULE_PATH)" && "$(CURDIR)/devkit" build
 
 module-clean:
-	docker compose exec dev bash -lc 'cd /workspace/$(MODULE_PATH) && gradle clean'
+	cd "$(MODULE_PATH)" && "$(CURDIR)/devkit" gradle clean
 
-deploy: dev-up module-build
-	IGNITION_VERSION="$(IGNITION_VERSION)" ./scripts/deploy-module.sh "$(MODULE_PATH)"
+deploy:
+	cd "$(MODULE_PATH)" && IGNITION_VERSION="$(IGNITION_VERSION)" "$(CURDIR)/devkit" deploy
 
 install:
 	@if [ -e "$(INSTALL_DIR)/devkit" ] && [ ! -L "$(INSTALL_DIR)/devkit" ]; then \

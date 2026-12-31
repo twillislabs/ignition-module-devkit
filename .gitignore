@@ -27,6 +27,9 @@ modules/
 # Modules staged for the test gateway by `make deploy`
 gateway-modules/*
 !gateway-modules/.gitkeep
+!gateway-modules/2027/
+gateway-modules/2027/*
+!gateway-modules/2027/.gitkeep
 
 # Module signing artifacts (generated locally)
 certs/
