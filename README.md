@@ -183,6 +183,17 @@ If you have no signing certificate yet, this helps you create one: it asks for y
 - Set `GATEWAY_ADMIN_PASSWORD` in `.env` before the first start to change the password.
 - To start over with empty gateways, run `make reset` in the devkit folder. **This deletes the projects and settings of both.**
 
+## Use it with Claude Code
+
+This repository includes a skill that teaches [Claude Code](https://claude.com/claude-code) to build modules with the devkit, including the mistakes that are easy to make. Install it once:
+
+```bash
+claude plugin marketplace add twillislabs/ignition-module-devkit
+claude plugin install ignition-module@ignition-module-devkit
+```
+
+Then describe the module you want, or type `/ignition-module:ignition-module`.
+
 ## Troubleshooting
 
 | Problem | What to do |
