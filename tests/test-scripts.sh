@@ -51,6 +51,34 @@ web_version() { jq -r '.devDependencies."@inductiveautomation/perspective-client
 part p81 8.1.53 perspective
 part p2027 2027.2.0-beta5 designer,perspective
 check "web packages match the Ignition version" "2.1.53 2.3.11 2027.2.0-beta5" "$(web_version p81) $(web_version perspective) $(web_version p2027)"
+hook="$java/gateway/MyPartsGatewayHook.java"
+part scripting 8.3.11 scripting
+check "scripting works on the gateway and in the Designer" "yes yes" \
+  "$(contains "$(cat "$tmp/scripting/gateway/$hook")" "MyPartsScripting.addTo(manager, rpc)") $(contains "$(cat "$tmp/scripting/designer/$java/designer/MyPartsDesignerHook.java")" "GatewayConnection.getRpcInterface")"
+check "scripting adds no web code" no "$(exists scripting/web)"
+check "the gateway can call the scripting functions" yes \
+  "$(contains "$(cat "$tmp/scripting/gateway/$java/gateway/MyPartsRpcImpl.java")" "public final class")"
+check "scripts only see functions" 1 \
+  "$(grep -c '^    public' "$tmp/scripting/common/$java/common/MyPartsScriptModule.java")"
+check "scripting functions are described" yes \
+  "$(exists scripting/common/src/main/resources/com/example/parts/common/MyPartsScriptModule.properties)"
+part page 8.3.11 gateway-page
+check "gateway-page adds only web code" "yes no" "$(exists page/web/src/page/HelloPage.tsx) $(exists page/designer)"
+check "gateway-page builds only the page" "tsc && node build-page.mjs" "$(jq -r .scripts.build "$tmp/page/web/package.json")"
+check "gateway-page routes need a permission" yes \
+  "$(contains "$(cat "$tmp/page/gateway/$java/gateway/MyPartsRoutes.java")" ".requirePermission(PermissionType.WRITE)")"
+part all 8.3.11 perspective,scripting,gateway-page
+check "parts can be combined" "yes yes yes" \
+  "$(contains "$(cat "$tmp/all/gateway/$hook")" registerComponent) $(contains "$(cat "$tmp/all/gateway/$hook")" getRpcImplementation) $(contains "$(cat "$tmp/all/gateway/$hook")" mountRouteHandlers)"
+check "combined parts share one web build" "tsc && node build.mjs && node build-page.mjs" \
+  "$(jq -r .scripts.build "$tmp/all/web/package.json")"
+part s81 8.1.53 scripting
+check "scripting is refused before 8.3" "1 no" "$? $(exists s81)"
+part p81page 8.1.53 gateway-page
+check "gateway-page is refused before 8.3" "1 no" "$? $(exists p81page)"
+./scripts/scaffold-module.sh "$tmp/tagmod" com.example.tag Tag com.example.tag 8.3.11 scripting > /dev/null
+check "scripting does not replace a part of Ignition" yes \
+  "$(contains "$(cat "$tmp/tagmod/common/src/main/java/com/example/tag/common/TagScripting.java")" '"system.tagmodule"')"
 part bad 8.3.11 vision
 check "unknown parts are refused before writing" "1 no" "$? $(exists bad)"
 
