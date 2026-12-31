@@ -24,6 +24,10 @@ out/
 # Generated/scaffolded modules (local workspace only)
 modules/
 
+# Modules staged for the test gateway by `make deploy`
+gateway-modules/*
+!gateway-modules/.gitkeep
+
 # Module signing artifacts (generated locally)
 certs/
 *.p12

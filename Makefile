@@ -4,8 +4,15 @@ MODULE_PATH := $(if $(filter $(MODULES_DIR)/%,$(MODULE_DIR)),$(MODULE_DIR),$(MOD
 MODULE_ID ?= com.example.mymodule
 MODULE_NAME ?= MyModule
 MODULE_PACKAGE ?= $(MODULE_ID)
-IGNITION_SDK_VERSION ?= latest
+# One Ignition version for the SDK and the test gateway: environment or command
+# line, then .env, then the default.
+IGNITION_VERSION ?= $(shell sed -n 's/^IGNITION_VERSION=//p' .env 2>/dev/null | tail -n 1)
+ifeq ($(strip $(IGNITION_VERSION)),)
+override IGNITION_VERSION := 8.3.11
+endif
+IGNITION_SDK_VERSION ?= $(IGNITION_VERSION)
 MODULE_LICENSE_MODE ?= free
+SHELLCHECK_VERSION ?= v0.11.0
 MODULE_LICENSE ?=
 
 CERT_DIR ?= certs
@@ -27,7 +34,7 @@ CERT_CHAIN_PATH ?= $(CERT_DIR)/$(CERT_NAME).chain.p7b
 MODULE_IN ?=
 MODULE_OUT ?=
 
-.PHONY: help dev-build dev-up dev-shell dev-stop dev-restart scaffold-module module-set-license module-build module-clean gradle-reset cert-help cert-generate signer-download sign-help sign-module verify ps logs-dev logs-gateway gateway gateway-latest gateway-8-1-52 gateway-stop down reset
+.PHONY: help dev-build dev-up dev-shell dev-stop dev-restart scaffold-module module-set-license module-build module-clean deploy test lint gradle-reset cert-help cert-generate signer-download sign-help sign-module verify ps logs-dev logs-gateway gateway gateway-latest gateway-8-1-52 gateway-stop down reset
 
 help:
 	@echo "Available targets:"
@@ -40,7 +47,10 @@ help:
 	@echo "  module-set-license Update moduleLicense in gradle.properties"
 	@echo "  module-build    Build module at MODULE_PATH (default: modules/hello-world-module)"
 	@echo "  module-clean    Clean module at MODULE_PATH (default: modules/hello-world-module)"
-	@echo "  gradle-reset    Remove compose containers and Gradle/Maven cache volumes"
+	@echo "  deploy          Build module at MODULE_PATH and load it on the test gateway"
+	@echo "  test            Test the devkit's own scripts"
+	@echo "  lint            Check the devkit's own scripts with ShellCheck"
+	@echo "  gradle-reset    Remove the dev container and empty its Gradle/Maven caches"
 	@echo "  cert-help       Show certificate generation variables"
 	@echo "  cert-generate   Generate local signing certificate/keystore assets"
 	@echo "  signer-download Download latest IA module-signer jar"
@@ -84,8 +94,18 @@ module-build:
 module-clean:
 	docker compose exec dev bash -lc 'cd /workspace/$(MODULE_PATH) && gradle clean'
 
+deploy: dev-up module-build
+	IGNITION_VERSION="$(IGNITION_VERSION)" ./scripts/deploy-module.sh "$(MODULE_PATH)"
+
+test:
+	./tests/test-scripts.sh
+
+lint:
+	docker run --rm -v "$(CURDIR):/mnt:ro" koalaman/shellcheck:$(SHELLCHECK_VERSION) scripts/*.sh tests/*.sh
+
 gradle-reset:
-	docker compose --profile gateway down --volumes --remove-orphans
+	docker compose rm --stop --force dev
+	docker compose run --rm --no-deps dev find /home/dev/.gradle /home/dev/.m2 -mindepth 1 -delete
 
 cert-help:
 	@echo "Certificate generation vars:"
@@ -143,7 +163,7 @@ logs-gateway:
 	docker compose --profile gateway logs -f gateway
 
 gateway:
-	docker compose --profile gateway up -d gateway
+	IGNITION_VERSION="$(IGNITION_VERSION)" docker compose --profile gateway up -d gateway
 
 gateway-latest:
 	IGNITION_VERSION=latest docker compose --profile gateway up -d gateway
@@ -159,4 +179,3 @@ down:
 
 reset:
 	docker compose --profile gateway down --volumes --remove-orphans --rmi local
-	$(MAKE) gradle-reset

@@ -13,6 +13,7 @@ This project provides a Docker Compose-based development environment for buildin
 - `make cert-generate` helper to create local signing cert assets
 - `make signer-download` helper to fetch latest IA module-signer jar from IA Nexus
 - `make module-set-license` helper to adjust module licensing mode
+- `make deploy` to build a module and load it on the test gateway
 - Optional Ignition Gateway container for local module testing (`gateway` profile)
 
 ## Prerequisites
@@ -47,6 +48,8 @@ git commit -m "Track modules in this fork"
 - `scripts/download-module-signer.sh`
 - `scripts/set-module-license.sh`
 - `scripts/sign-module.sh`
+- `scripts/deploy-module.sh`, `scripts/stage-module.sh`, `scripts/gateway-entrypoint.sh`
+- `tests/test-scripts.sh`
 
 ## Quick start
 
@@ -144,7 +147,23 @@ Gateway endpoints:
 - Gateway network port: `18000`
 
 Default gateway admin password is set by `GATEWAY_ADMIN_PASSWORD` in `.env`.
-Gateway version defaults to `latest`. To pin a specific release, set `IGNITION_VERSION` in `.env` (for example `IGNITION_VERSION=8.1.52`).
+Both ports are published on `127.0.0.1` only, because the gateway has a default password and accepts unsigned modules.
+
+`IGNITION_VERSION` in `.env` (default `8.3.11`) sets both the gateway version and the SDK version of newly scaffolded modules. A module does not load on a gateway older than its `ignitionVersion`, so keep the two together. Existing modules keep the version in their `gradle.properties`.
+
+Ignition 2027.x needs Java 25 and is not supported yet; the dev container has Java 17.
+
+## Deploy to the test gateway
+
+```bash
+make deploy MODULE_DIR=hello-world-module
+```
+
+This builds the module, recreates the gateway container with it and waits until the module has started. No signing is needed. The gateway's data is kept.
+
+Deployed modules are staged in `gateway-modules/`. To remove one, delete its `.modl` and `.json` files there and run `docker compose --profile gateway up -d --force-recreate gateway`.
+
+`make deploy` is written for Ignition 8.3. On an 8.1 gateway that is already set up, approve the module in the gateway web UI.
 
 Stop gateway:
 
@@ -164,6 +183,7 @@ make dev-shell
 make scaffold-module MODULE_DIR=my-module MODULE_ID=com.acme.mymodule MODULE_NAME=MyModule
 make module-build
 make module-build MODULE_DIR=my-module
+make deploy MODULE_DIR=my-module
 make gradle-reset
 make module-set-license MODULE_DIR=my-module MODULE_LICENSE_MODE=free
 make cert-generate
@@ -180,11 +200,13 @@ make reset
 - `make help` lists all available targets.
 - `make dev-build`, `make dev-up`, `make dev-shell` handle normal dev container flow.
 - `make scaffold-module ...` creates a new compile-ready module scaffold.
-- `make scaffold-module ...` defaults `IGNITION_SDK_VERSION` to `latest`; set `IGNITION_SDK_VERSION=x.y.z` to pin.
+- `make scaffold-module ...` uses `IGNITION_VERSION` from `.env` (default `8.3.11`); override it with `IGNITION_SDK_VERSION=x.y.z`, or `latest` for the newest final 8.x release.
 - `make module-build` compiles the module at `modules/MODULE_DIR` (defaults to `modules/hello-world-module`).
 - `make module-build MODULE_DIR=my-module` compiles `modules/my-module` (or pass `MODULE_DIR=modules/my-module`).
 - `make module-clean MODULE_DIR=my-module` cleans `modules/my-module`.
-- `make gradle-reset` removes compose containers and Gradle/Maven cache volumes.
+- `make deploy ...` builds a module and loads it on the test gateway.
+- `make test` and `make lint` check the devkit's own scripts.
+- `make gradle-reset` removes the dev container and empties the Gradle/Maven caches. The test gateway is not touched.
 - `make module-set-license ...` updates `moduleLicense` in `modules/<module>/gradle.properties`.
 - `make cert-generate` creates a local self-signed cert + PKCS12 + PKCS7 chain in `certs/`.
 - `make signer-download` fetches the latest IA `module-signer.jar` into `tools/` using IA Nexus metadata.
@@ -195,7 +217,7 @@ make reset
 - `make gateway-8-1-52` starts gateway pinned to `8.1.52`.
 - `make gateway-stop` stops the gateway container.
 - `make down` stops all services.
-- `make reset` fully resets compose state (containers, named volumes, local compose-built images) and runs `make gradle-reset`.
+- `make reset` fully resets compose state (containers, named volumes, local compose-built images). This deletes the test gateway's data.
 
 Scaffold example:
 
@@ -206,7 +228,7 @@ make scaffold-module \
   MODULE_NAME=MyModule \
   MODULE_PACKAGE=com.acme.mymodule
 
-# Optional: pin SDK/requiredIgnitionVersion instead of using latest
+# Optional: use another SDK/requiredIgnitionVersion than IGNITION_VERSION
 make scaffold-module MODULE_DIR=my-module IGNITION_SDK_VERSION=8.3.3
 ```
 
@@ -290,7 +312,7 @@ You can either:
 ## Notes
 
 - The gateway is configured for developer testing (unsigned module and developer upload flags enabled).
-- The gateway image defaults to `inductiveautomation/ignition:latest` unless `IGNITION_VERSION` is set.
+- The gateway image defaults to `inductiveautomation/ignition:8.3.11` unless `IGNITION_VERSION` is set.
 
 ## Troubleshooting
 
@@ -401,8 +423,8 @@ If `.env` already exists, update `UID`/`GID` values instead of appending duplica
 ### Gateway container fails to start because ports are in use
 
 The project maps:
-- `18088 -> 8088` (Gateway web UI)
-- `18000 -> 8000` (Gateway network port)
+- `127.0.0.1:18088 -> 8088` (Gateway web UI)
+- `127.0.0.1:18000 -> 8000` (Gateway network port)
 
 Find and stop the conflicting process, or change the host-side ports in `docker-compose.yml`.
 
