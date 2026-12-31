@@ -34,7 +34,7 @@ CERT_CHAIN_PATH ?= $(CERT_DIR)/$(CERT_NAME).chain.p7b
 MODULE_IN ?=
 MODULE_OUT ?=
 
-.PHONY: help dev-build dev-up dev-shell dev-stop dev-restart scaffold-module module-set-license module-build module-clean test lint gradle-reset cert-help cert-generate signer-download sign-help sign-module verify ps logs-dev logs-gateway gateway gateway-latest gateway-8-1-52 gateway-stop down reset
+.PHONY: help dev-build dev-up dev-shell dev-stop dev-restart scaffold-module module-set-license module-build module-clean deploy test lint gradle-reset cert-help cert-generate signer-download sign-help sign-module verify ps logs-dev logs-gateway gateway gateway-latest gateway-8-1-52 gateway-stop down reset
 
 help:
 	@echo "Available targets:"
@@ -47,6 +47,7 @@ help:
 	@echo "  module-set-license Update moduleLicense in gradle.properties"
 	@echo "  module-build    Build module at MODULE_PATH (default: modules/hello-world-module)"
 	@echo "  module-clean    Clean module at MODULE_PATH (default: modules/hello-world-module)"
+	@echo "  deploy          Build module at MODULE_PATH and load it on the test gateway"
 	@echo "  test            Test the devkit's own scripts"
 	@echo "  lint            Check the devkit's own scripts with ShellCheck"
 	@echo "  gradle-reset    Remove the dev container and empty its Gradle/Maven caches"
@@ -92,6 +93,9 @@ module-build:
 
 module-clean:
 	docker compose exec dev bash -lc 'cd /workspace/$(MODULE_PATH) && gradle clean'
+
+deploy: dev-up module-build
+	IGNITION_VERSION="$(IGNITION_VERSION)" ./scripts/deploy-module.sh "$(MODULE_PATH)"
 
 test:
 	./tests/test-scripts.sh

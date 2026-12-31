@@ -31,6 +31,9 @@ services:
       IGNITION_EDITION: standard
     volumes:
       - gateway-data:/usr/local/bin/ignition/data
+      - ./gateway-modules:/dev-modules:ro
+      - ./scripts/gateway-entrypoint.sh:/devkit-entrypoint.sh:ro
+    entrypoint: ["/devkit-entrypoint.sh"]
     command: >
       -n Ignition-module-dev -d --
       -Dignition.allowunsignedmodules=true

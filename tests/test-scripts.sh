@@ -48,6 +48,32 @@ check "gradle-reset does not touch the gateway" no "$(contains "$reset" gateway)
 check "gateway ports on 127.0.0.1" 2 "$(grep -cE '^ +- "127\.0\.0\.1:[0-9]+:[0-9]+"' docker-compose.yml)"
 check "no ports on all interfaces" 0 "$(grep -cE '^ +- "[0-9]+:[0-9]+"' docker-compose.yml)"
 
+# --- Staging
+./scripts/stage-module.sh "$tmp/mod" "$tmp/staged" > /dev/null 2>&1
+check "staging refuses an unbuilt module" 1 "$?"
+mkdir "$tmp/mod/build"
+echo module > "$tmp/mod/build/Test.unsigned.modl"
+check "staging prints the module ID" com.example.test "$(./scripts/stage-module.sh "$tmp/mod" "$tmp/staged")"
+check "license hash is the CRC32 of the file" 287781655 "$(jq '."com.example.test".licenseAgreementHash' "$tmp/staged/com.example.test.json")"
+
+# --- Gateway entrypoint
+ignition="$tmp/ignition"
+mkdir -p "$ignition/user-lib/modules" "$ignition/data"
+touch "$ignition/user-lib/modules/devkit-com.example.old.modl" "$ignition/user-lib/modules/Built-in.modl"
+echo '{"com.example.other": {"onStartup": "enabled"}}' > "$ignition/data/modules.json"
+# shellcheck disable=SC2016 # expands when the fake runs
+printf '#!/usr/bin/env bash\necho "licenses=$ACCEPT_MODULE_LICENSES args=$*"\n' > "$tmp/bin/docker-entrypoint.sh"
+chmod +x "$tmp/bin/docker-entrypoint.sh"
+entry() { PATH="$tmp/bin:$PATH" DEV_MODULES_DIR="$tmp/staged" IGNITION_INSTALL_LOCATION="$ignition" ./scripts/gateway-entrypoint.sh -n test; }
+output="$(entry)"
+check "entrypoint passes approvals and arguments on" yes "$(contains "$output" 'licenses=com.example.test args=-n test')"
+check "entrypoint installs staged and drops old modules" "Built-in.modl devkit-com.example.test.modl " \
+  "$(cd "$ignition/user-lib/modules" && LC_ALL=C && printf '%s ' *)"
+check "entrypoint keeps other approvals" "com.example.other,com.example.test" "$(jq -r 'keys | join(",")' "$ignition/data/modules.json")"
+rm "$ignition/data/modules.json"
+entry > /dev/null
+check "entrypoint works before first-time setup" "0 no" "$? $([[ -e "$ignition/data/modules.json" ]] && echo yes || echo no)"
+
 echo
 if ((failures)); then echo "$failures failed"; exit 1; fi
 echo "All tests passed"

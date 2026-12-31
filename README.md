@@ -13,6 +13,7 @@ This project provides a Docker Compose-based development environment for buildin
 - `make cert-generate` helper to create local signing cert assets
 - `make signer-download` helper to fetch latest IA module-signer jar from IA Nexus
 - `make module-set-license` helper to adjust module licensing mode
+- `make deploy` to build a module and load it on the test gateway
 - Optional Ignition Gateway container for local module testing (`gateway` profile)
 
 ## Prerequisites
@@ -47,6 +48,7 @@ git commit -m "Track modules in this fork"
 - `scripts/download-module-signer.sh`
 - `scripts/set-module-license.sh`
 - `scripts/sign-module.sh`
+- `scripts/deploy-module.sh`, `scripts/stage-module.sh`, `scripts/gateway-entrypoint.sh`
 - `tests/test-scripts.sh`
 
 ## Quick start
@@ -151,6 +153,18 @@ Both ports are published on `127.0.0.1` only, because the gateway has a default 
 
 Ignition 2027.x needs Java 25 and is not supported yet; the dev container has Java 17.
 
+## Deploy to the test gateway
+
+```bash
+make deploy MODULE_DIR=hello-world-module
+```
+
+This builds the module, recreates the gateway container with it and waits until the module has started. No signing is needed. The gateway's data is kept.
+
+Deployed modules are staged in `gateway-modules/`. To remove one, delete its `.modl` and `.json` files there and run `docker compose --profile gateway up -d --force-recreate gateway`.
+
+`make deploy` is written for Ignition 8.3. On an 8.1 gateway that is already set up, approve the module in the gateway web UI.
+
 Stop gateway:
 
 ```bash
@@ -169,6 +183,7 @@ make dev-shell
 make scaffold-module MODULE_DIR=my-module MODULE_ID=com.acme.mymodule MODULE_NAME=MyModule
 make module-build
 make module-build MODULE_DIR=my-module
+make deploy MODULE_DIR=my-module
 make gradle-reset
 make module-set-license MODULE_DIR=my-module MODULE_LICENSE_MODE=free
 make cert-generate
@@ -189,6 +204,7 @@ make reset
 - `make module-build` compiles the module at `modules/MODULE_DIR` (defaults to `modules/hello-world-module`).
 - `make module-build MODULE_DIR=my-module` compiles `modules/my-module` (or pass `MODULE_DIR=modules/my-module`).
 - `make module-clean MODULE_DIR=my-module` cleans `modules/my-module`.
+- `make deploy ...` builds a module and loads it on the test gateway.
 - `make test` and `make lint` check the devkit's own scripts.
 - `make gradle-reset` removes the dev container and empties the Gradle/Maven caches. The test gateway is not touched.
 - `make module-set-license ...` updates `moduleLicense` in `modules/<module>/gradle.properties`.
