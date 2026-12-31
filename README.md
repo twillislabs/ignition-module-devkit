@@ -75,22 +75,53 @@ And these from any folder:
 | `build.gradle.kts` | Build settings, including which class Ignition starts |
 | `gateway/` | Code that runs on the gateway |
 | `common/` | Code shared between scopes |
-| `designer/` | Code that runs in the Designer (with `--with designer` or `perspective`) |
-| `web/` | TypeScript for Perspective components (with `--with perspective`) |
+| `designer/` | Code that runs in the Designer (with `--with designer`, `perspective` or `scripting`) |
+| `web/` | TypeScript for the browser (with `--with perspective` or `gateway-page`) |
 | `gradlew` | Gradle wrapper, so the module builds with only Java (17, or 25 for Ignition 2027) and no devkit |
 
 Vision client code has to be added by hand.
 
-## Designer and Perspective
+## Parts you can add
 
-Choose the parts when you create the module:
+Choose them when you create the module, separated by commas:
 
 ```bash
-devkit new my-module --with designer       # code that runs in the Designer
-devkit new my-module --with perspective    # a Perspective component, with its Designer hook
+devkit new my-module --with scripting,gateway-page
 ```
 
-`--with perspective` gives you a working component named **Hello** that shows a text. After `devkit deploy`, open the Designer (restart it if it was open) and find it on the Perspective component palette, under your module's name.
+| Part | What you get | Ignition |
+|---|---|---|
+| `designer` | A hook for code that runs in the Designer | 8.1 and later |
+| `perspective` | A Perspective component named **Hello** that shows a text | 8.1 and later |
+| `scripting` | A scripting function, `system.mymodule.greet(name)`, for the gateway, Perspective and the Designer | 8.3 and later |
+| `gateway-page` | A page in the gateway's web interface, under **Home**, that calls the gateway | 8.3 and later |
+
+`perspective` and `scripting` include `designer`. After `devkit deploy`, restart the Designer if it was open: it only loads modules when it starts.
+
+### Scripting functions
+
+| File | Purpose |
+|---|---|
+| `common/.../MyModuleScriptModule.java` | The functions that scripts see. Everything public in it is visible |
+| `common/.../MyModuleScriptModule.properties` | Their descriptions, for autocomplete |
+| `common/.../MyModuleRpc.java` | What the functions ask the gateway to do |
+| `gateway/.../MyModuleRpcImpl.java` | The code that does it |
+
+To add a function, add it to all four. In the Designer, the call travels to the gateway, so the function has the same access everywhere. If it sends or returns a type of your own, register that type in `MyModuleRpc.java`; otherwise the Designer reports "Unexpected status code: 500".
+
+### Gateway page
+
+| File | Purpose |
+|---|---|
+| `web/src/page/HelloPage.tsx` | The page |
+| `web/src/page/api.ts` | Calls the module's routes, with the token that the gateway requires |
+| `gateway/.../MyModuleRoutes.java` | The routes, and the permission each one needs |
+
+The gateway hook decides where the page is in the menu, and who sees it. The example requires permission to change the gateway, because Ignition only accepts `GET` routes with less.
+
+### Perspective component
+
+You find **Hello** on the Perspective component palette, under your module's name.
 
 A component has three parts that must agree:
 
@@ -102,7 +133,11 @@ A component has three parts that must agree:
 
 To add another one, copy these three, give it a new ID, and register it in `web/src/index.ts` and in the gateway and Designer hooks.
 
-The build checks and bundles the TypeScript. It downloads Node.js itself, so the first build takes longer. Commit `web/package-lock.json`, which that build creates. If you change `ignitionVersion` later, also change the version of `@inductiveautomation/perspective-client` in `web/package.json`: `2.1.x` for Ignition 8.1.x, `2.3.x` for 8.3.x, and the same number for 2027.
+If you change `ignitionVersion` later, also change the version of `@inductiveautomation/perspective-client` in `web/package.json`: `2.1.x` for Ignition 8.1.x, `2.3.x` for 8.3.x, and the same number for 2027.
+
+### Web code
+
+For `perspective` and `gateway-page`, the build checks and bundles the TypeScript in `web/`. It downloads Node.js itself, so the first build takes longer. Commit `web/package-lock.json`, which that build creates.
 
 ## The Ignition version
 
@@ -159,6 +194,7 @@ If you have no signing certificate yet, this helps you create one: it asks for y
 | `JAVA_HOME is set to an invalid directory` | The build container is out of date: run `make dev-build` in the devkit folder |
 | Gradle fails to load a native library, or its cache is broken | Run `make gradle-reset` in the devkit folder |
 | Files in the module belong to another user | Run `make dev-build` in the devkit folder with `UID` and `GID` in `.env` set to the output of `id -u` and `id -g` |
+| The gateway page gets status 404 | Look for "Unable to mount routes" in `devkit gateway logs`. One wrong route disables all of them |
 | The module does not start | Run `devkit gateway logs` (or `logs 2027`). Check that the hook class in `build.gradle.kts` exists, that `ignitionVersion` is not newer than the gateway, and that a module for a 2027 gateway was built for 2027 |
 
 ## Working on the devkit

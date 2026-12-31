@@ -16,14 +16,19 @@ module_package="${4:-$module_id}"
 ignition_version="${5:-latest}"
 with_designer=false
 with_perspective=false
+with_scripting=false
+with_page=false
 IFS=', ' read -r -a parts <<< "${6:-}"
 for part in ${parts[@]+"${parts[@]}"}; do
   case "$part" in
     designer) with_designer=true ;;
     # The Designer needs to know about a component to offer it.
     perspective) with_designer=true with_perspective=true ;;
+    # The Script Console is in the Designer.
+    scripting) with_designer=true with_scripting=true ;;
+    gateway-page) with_page=true ;;
     *)
-      echo "Error: unknown part '$part'. Use 'designer' or 'perspective'." >&2
+      echo "Error: unknown part '$part'. Use 'designer', 'perspective', 'scripting' or 'gateway-page'." >&2
       exit 1
       ;;
   esac
@@ -54,6 +59,12 @@ if [[ -z "$ignition_version" || "$ignition_version" == "latest" ]]; then
   echo "Resolved latest Ignition SDK version: $ignition_version"
 fi
 
+if { $with_scripting || $with_page; } && [[ "$ignition_version" =~ ^([0-9]+)\.([0-9]+) ]] \
+  && ((BASH_REMATCH[1] < 8 || (BASH_REMATCH[1] == 8 && BASH_REMATCH[2] < 3))); then
+  echo "Error: 'scripting' and 'gateway-page' need Ignition 8.3 or later, not $ignition_version." >&2
+  exit 1
+fi
+
 if [[ -e "$module_dir" ]]; then
   echo "Error: target directory '$module_dir' already exists." >&2
   exit 1
@@ -80,6 +91,15 @@ module_desc="Bare-bones Ignition module scaffold for ${module_name}."
 module_slug="$(echo "$module_name" | tr '[:upper:]' '[:lower:]' | tr -cs '[:alnum:]' '-')"
 module_slug="${module_slug#-}"
 module_slug="${module_slug%-}"
+# Scripts call system.<script_name>. Do not replace a part of Ignition itself.
+script_name="$(tr '[:upper:]' '[:lower:]' <<< "$class_prefix")"
+case "$script_name" in
+  alarm | bacnet | config | dataset | date | db | device | dnp | dnp3 | eam | event | file | groups | gui | historian | \
+    iec61850 | kafka | math | mongodb | nav | net | opc | opchda | opcua | perspective | print | report | roster | \
+    secrets | secsgem | security | serial | sfc | tag | twilio | user | util | vision)
+    script_name="${script_name}module"
+    ;;
+esac
 module_url="https://example.com/${module_slug}"
 
 settings_lines=""
@@ -269,6 +289,10 @@ EOF2
 # shellcheck source=scripts/scaffold-parts.sh
 source "$(dirname "$0")/scaffold-parts.sh"
 if $with_perspective; then write_perspective; fi
+if $with_scripting; then write_scripting; fi
+if $with_page; then write_page; fi
+if $with_perspective || $with_page; then write_web; fi
+if $with_perspective || $with_scripting || $with_page; then write_gateway; fi
 if $with_designer; then write_designer; fi
 
 echo "Scaffold created at '$module_dir'"

@@ -11,7 +11,7 @@ ifeq ($(strip $(IGNITION_VERSION)),)
 override IGNITION_VERSION := 8.3.11
 endif
 IGNITION_SDK_VERSION ?= $(IGNITION_VERSION)
-# Optional parts: designer, perspective
+# Optional parts: designer, perspective, scripting, gateway-page
 MODULE_PARTS ?=
 MODULE_LICENSE_MODE ?= free
 INSTALL_DIR ?= $(HOME)/.local/bin
