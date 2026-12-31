@@ -16,6 +16,8 @@ Create a module:
       --package <package>   Java package (default: the module ID)
       --ignition <version>  Ignition version to build for (default: the devkit's);
                             2027 means the devkit's 2027 version
+      --with <parts>        Add "designer" (a Designer hook) or "perspective"
+                            (a Perspective component, with its Designer hook)
 
 Inside a module's folder:
   build                     Build the module
@@ -113,16 +115,17 @@ check_gateway_version() {
 }
 
 cmd_new() {
-  local folder="" id="" name="" package="" version="" base
+  local folder="" id="" name="" package="" version="" parts="" base
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --id | --name | --package | --ignition)
+      --id | --name | --package | --ignition | --with)
         [[ $# -ge 2 && -n "$2" ]] || die "$1 needs a value."
         case "$1" in
           --id) id="$2" ;;
           --name) name="$2" ;;
           --package) package="$2" ;;
           --ignition) version="$2" ;;
+          --with) parts="${parts:+$parts,}$2" ;;
         esac
         shift 2
         ;;
@@ -149,7 +152,7 @@ cmd_new() {
     2027) version="$(setting IGNITION_2027_VERSION)" ;;
   esac
 
-  "$devkit_dir/scripts/scaffold-module.sh" "$folder" "$id" "$name" "${package:-$id}" "$version"
+  "$devkit_dir/scripts/scaffold-module.sh" "$folder" "$id" "$name" "${package:-$id}" "$version" "$parts"
   echo "Adding the Gradle wrapper..."
   run_gradle "$(cd "$folder" && pwd -P)" --quiet wrapper < /dev/null
 

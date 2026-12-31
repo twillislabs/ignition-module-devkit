@@ -31,6 +31,29 @@ chmod +x "$tmp/bin/curl"
 PATH="$tmp/bin:$PATH" ./scripts/scaffold-module.sh "$tmp/mod" com.example.test Test com.example.test latest > /dev/null
 check "latest is the newest final release" "ignitionVersion=8.3.11" "$(grep ^ignitionVersion "$tmp/mod/gradle.properties")"
 
+# --- Optional parts
+part() { # <name> <ignition_version> <parts>
+  ./scripts/scaffold-module.sh "$tmp/$1" com.example.parts "My Parts" com.example.parts "$2" "$3" > /dev/null 2>&1
+}
+exists() { [[ -e "$tmp/$1" ]] && echo yes || echo no; }
+java=src/main/java/com/example/parts
+check "no Designer or web code by default" "no no" "$(exists mod/designer) $(exists mod/web)"
+part designer 8.3.11 designer
+check "designer adds the hook" yes "$(exists designer/designer/$java/designer/MyPartsDesignerHook.java)"
+check "designer adds no web code" no "$(exists designer/web)"
+check "designer hook is in the build" yes "$(contains "$(cat "$tmp/designer/build.gradle.kts")" '"com.example.parts.designer.MyPartsDesignerHook" to "D"')"
+part perspective 8.3.11 perspective
+check "perspective registers in the Designer" yes "$(contains "$(cat "$tmp/perspective/designer/$java/designer/MyPartsDesignerHook.java")" "registerComponent(HelloComponent.DESCRIPTOR)")"
+check "perspective depends on its module" yes "$(contains "$(cat "$tmp/perspective/build.gradle.kts")" 'moduleDependencies.put("com.inductiveautomation.perspective", "GD")')"
+check "component IDs match in Java and TypeScript" "com.example.parts.hello com.example.parts.hello" \
+  "$(sed -n 's/.* ID = "\(.*\)";/\1/p' "$tmp/perspective/common/$java/common/HelloComponent.java") $(sed -n 's/^const COMPONENT_TYPE = "\(.*\)";/\1/p' "$tmp/perspective/web/src/Hello.tsx")"
+web_version() { jq -r '.devDependencies."@inductiveautomation/perspective-client"' "$tmp/$1/web/package.json"; }
+part p81 8.1.53 perspective
+part p2027 2027.2.0-beta5 designer,perspective
+check "web packages match the Ignition version" "2.1.53 2.3.11 2027.2.0-beta5" "$(web_version p81) $(web_version perspective) $(web_version p2027)"
+part bad 8.3.11 vision
+check "unknown parts are refused before writing" "1 no" "$? $(exists bad)"
+
 # --- One version for the SDK and the gateway
 mkdir "$tmp/make"
 dry() { env -u IGNITION_VERSION -u IGNITION_SDK_VERSION make --no-print-directory -n -C "$tmp/make" -f "$root/Makefile" "$@"; }
@@ -120,6 +143,9 @@ check "2027 has its own data" 1 "$(grep -c -- '- gateway-2027-data:/usr/local/bi
 check "unknown gateways are refused" yes "$(contains "$(devkit "$work" gateway start 9)" "unknown gateway")"
 output="$(cd "$work" && PATH="$tmp/bin:$PATH" IGNITION_VERSION=2027.2.0 "$root/devkit" gateway start 2>&1)"
 check "the Ignition 8 gateway refuses 2027" yes "$(contains "$output" "IGNITION_VERSION is for Ignition 8")"
+
+devkit "$work" new parts --with designer --with perspective > /dev/null
+check "--with adds parts" "yes yes" "$(contains "$(ls "$work/parts")" designer) $(contains "$(ls "$work/parts")" web)"
 
 # --- Installing
 make -s install INSTALL_DIR="$tmp/installed" > /dev/null

@@ -11,6 +11,8 @@ ifeq ($(strip $(IGNITION_VERSION)),)
 override IGNITION_VERSION := 8.3.11
 endif
 IGNITION_SDK_VERSION ?= $(IGNITION_VERSION)
+# Optional parts: designer, perspective
+MODULE_PARTS ?=
 MODULE_LICENSE_MODE ?= free
 INSTALL_DIR ?= $(HOME)/.local/bin
 COMMIT_RANGE ?= origin/main..HEAD
@@ -87,7 +89,7 @@ dev-restart:
 	docker compose restart dev
 
 scaffold-module:
-	./scripts/scaffold-module.sh "$(MODULE_PATH)" "$(MODULE_ID)" "$(MODULE_NAME)" "$(MODULE_PACKAGE)" "$(IGNITION_SDK_VERSION)"
+	./scripts/scaffold-module.sh "$(MODULE_PATH)" "$(MODULE_ID)" "$(MODULE_NAME)" "$(MODULE_PACKAGE)" "$(IGNITION_SDK_VERSION)" "$(MODULE_PARTS)"
 
 module-set-license:
 	./scripts/set-module-license.sh "$(MODULE_PATH)" "$(MODULE_LICENSE_MODE)" "$(MODULE_LICENSE)"
