@@ -188,7 +188,7 @@ make reset
 - `make module-build MODULE_DIR=my-module` compiles `modules/my-module` (or pass `MODULE_DIR=modules/my-module`).
 - `make module-clean MODULE_DIR=my-module` cleans `modules/my-module`.
 - `make test` and `make lint` check the devkit's own scripts.
-- `make gradle-reset` removes compose containers and Gradle/Maven cache volumes.
+- `make gradle-reset` removes the dev container and empties the Gradle/Maven caches. The test gateway is not touched.
 - `make module-set-license ...` updates `moduleLicense` in `modules/<module>/gradle.properties`.
 - `make cert-generate` creates a local self-signed cert + PKCS12 + PKCS7 chain in `certs/`.
 - `make signer-download` fetches the latest IA `module-signer.jar` into `tools/` using IA Nexus metadata.
@@ -199,7 +199,7 @@ make reset
 - `make gateway-8-1-52` starts gateway pinned to `8.1.52`.
 - `make gateway-stop` stops the gateway container.
 - `make down` stops all services.
-- `make reset` fully resets compose state (containers, named volumes, local compose-built images) and runs `make gradle-reset`.
+- `make reset` fully resets compose state (containers, named volumes, local compose-built images). This deletes the test gateway's data.
 
 Scaffold example:
 

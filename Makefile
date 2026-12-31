@@ -49,7 +49,7 @@ help:
 	@echo "  module-clean    Clean module at MODULE_PATH (default: modules/hello-world-module)"
 	@echo "  test            Test the devkit's own scripts"
 	@echo "  lint            Check the devkit's own scripts with ShellCheck"
-	@echo "  gradle-reset    Remove compose containers and Gradle/Maven cache volumes"
+	@echo "  gradle-reset    Remove the dev container and empty its Gradle/Maven caches"
 	@echo "  cert-help       Show certificate generation variables"
 	@echo "  cert-generate   Generate local signing certificate/keystore assets"
 	@echo "  signer-download Download latest IA module-signer jar"
@@ -100,7 +100,8 @@ lint:
 	docker run --rm -v "$(CURDIR):/mnt:ro" koalaman/shellcheck:$(SHELLCHECK_VERSION) scripts/*.sh tests/*.sh
 
 gradle-reset:
-	docker compose --profile gateway down --volumes --remove-orphans
+	docker compose rm --stop --force dev
+	docker compose run --rm --no-deps dev find /home/dev/.gradle /home/dev/.m2 -mindepth 1 -delete
 
 cert-help:
 	@echo "Certificate generation vars:"
@@ -174,4 +175,3 @@ down:
 
 reset:
 	docker compose --profile gateway down --volumes --remove-orphans --rmi local
-	$(MAKE) gradle-reset

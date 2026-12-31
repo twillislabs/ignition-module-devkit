@@ -39,6 +39,11 @@ echo "IGNITION_VERSION=8.3.6" > "$tmp/make/.env"
 check "SDK version from .env" yes "$(contains "$(dry scaffold-module)" '"8.3.6"')"
 check "gateway version from .env" yes "$(contains "$(dry gateway)" 'IGNITION_VERSION="8.3.6"')"
 
+# --- gradle-reset leaves the gateway alone
+reset="$(dry gradle-reset)"
+check "gradle-reset removes no volumes" no "$(contains "$reset" --volumes)"
+check "gradle-reset does not touch the gateway" no "$(contains "$reset" gateway)"
+
 echo
 if ((failures)); then echo "$failures failed"; exit 1; fi
 echo "All tests passed"
