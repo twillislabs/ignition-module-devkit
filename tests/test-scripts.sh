@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for the devkit's scripts. Needs git, make and jq; no network or containers.
+# Tests for the devkit's scripts. Needs git, make, jq and openssl; no network or containers.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 root="$PWD"
@@ -146,6 +146,35 @@ check "the Ignition 8 gateway refuses 2027" yes "$(contains "$output" "IGNITION_
 
 devkit "$work" new parts --with designer --with perspective > /dev/null
 check "--with adds parts" "yes yes" "$(contains "$(ls "$work/parts")" designer) $(contains "$(ls "$work/parts")" web)"
+
+# --- The signing certificate, in a copy of the devkit so its certs/ stays out of this
+copy="$tmp/copy"
+mkdir "$copy"
+cp -r devkit scripts docker-compose.yml .env.example "$copy"
+cert() { env -u CERT_PASSWORD PATH="$tmp/bin:$PATH" "$copy/devkit" cert < /dev/null 2>&1; }
+output="$(cert)"
+check "cert creates a certificate" "yes yes" "$(exists copy/certs/module-signing.p12) $(exists copy/certs/module-signing.chain.p7b)"
+check "cert leaves no unprotected key" no "$(exists copy/certs/module-signing.key.pem)"
+check "the keystore is private" -rw------- "$(find "$copy/certs/module-signing.p12" -perm 600 -exec echo -rw------- \;)"
+before="$(cksum "$copy/certs/module-signing.p12")"
+output="$(cert)"
+check "cert shows an existing certificate" yes "$(contains "$output" "Ignition Module Dev Signing")"
+check "cert keeps an existing certificate" "$before" "$(cksum "$copy/certs/module-signing.p12")"
+output="$(cd "$work/my-module" && CERT_PASSWORD=wrong-one PATH="$tmp/bin:$PATH" "$copy/devkit" sign 2>&1 < /dev/null)"
+check "sign refuses a wrong password" yes "$(contains "$output" "CERT_PASSWORD is not the password")"
+rm "$copy/certs/module-signing.chain.p7b"
+check "an incomplete certificate is not overwritten" yes "$(contains "$(cert)" "has only one")"
+rm -r "$copy/certs"
+# script(1) gives the command a terminal to ask its questions on.
+if script -qec true /dev/null > /dev/null 2>&1; then
+  printf 'Acme Inc\nshort\nsecret-one\nsecret-two\nsecret-one\nsecret-one\n' \
+    | env -u CERT_PASSWORD script -qec "'$copy/devkit' cert" /dev/null > "$tmp/asked"
+  check "cert asks for a name" yes "$(contains "$(cert)" "Acme Inc")"
+  check "cert asks again for a short or mistyped password" "yes yes" \
+    "$(contains "$(cat "$tmp/asked")" "at least 6") $(contains "$(cat "$tmp/asked")" "are different")"
+  check "cert uses the chosen password" yes \
+    "$(openssl pkcs12 -in "$copy/certs/module-signing.p12" -passin pass:secret-one -nokeys -noout 2> /dev/null && echo yes)"
+fi
 
 # --- Installing
 make -s install INSTALL_DIR="$tmp/installed" > /dev/null
