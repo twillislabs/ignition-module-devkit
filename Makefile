@@ -12,6 +12,7 @@ override IGNITION_VERSION := 8.3.11
 endif
 IGNITION_SDK_VERSION ?= $(IGNITION_VERSION)
 MODULE_LICENSE_MODE ?= free
+INSTALL_DIR ?= $(HOME)/.local/bin
 COMMIT_RANGE ?= origin/main..HEAD
 SHELLCHECK_VERSION ?= v0.11.0
 MODULE_LICENSE ?=
@@ -35,7 +36,7 @@ CERT_CHAIN_PATH ?= $(CERT_DIR)/$(CERT_NAME).chain.p7b
 MODULE_IN ?=
 MODULE_OUT ?=
 
-.PHONY: help dev-build dev-up dev-shell dev-stop dev-restart scaffold-module module-set-license module-build module-clean deploy test lint check-commits gradle-reset cert-help cert-generate signer-download sign-help sign-module verify ps logs-dev logs-gateway gateway gateway-latest gateway-8-1-52 gateway-stop down reset
+.PHONY: help dev-build dev-up dev-shell dev-stop dev-restart scaffold-module module-set-license module-build module-clean deploy install test lint check-commits gradle-reset cert-help cert-generate signer-download sign-help sign-module verify ps logs-dev logs-gateway gateway gateway-latest gateway-8-1-52 gateway-stop down reset
 
 help:
 	@echo "Available targets:"
@@ -49,6 +50,7 @@ help:
 	@echo "  module-build    Build module at MODULE_PATH (default: modules/hello-world-module)"
 	@echo "  module-clean    Clean module at MODULE_PATH (default: modules/hello-world-module)"
 	@echo "  deploy          Build module at MODULE_PATH and load it on the test gateway"
+	@echo "  install         Link the devkit command into INSTALL_DIR (default: ~/.local/bin)"
 	@echo "  test            Test the devkit's own scripts"
 	@echo "  lint            Check the devkit's own scripts with ShellCheck"
 	@echo "  check-commits   Check commit messages in COMMIT_RANGE (default: origin/main..HEAD)"
@@ -99,11 +101,20 @@ module-clean:
 deploy: dev-up module-build
 	IGNITION_VERSION="$(IGNITION_VERSION)" ./scripts/deploy-module.sh "$(MODULE_PATH)"
 
+install:
+	@if [ -e "$(INSTALL_DIR)/devkit" ] && [ ! -L "$(INSTALL_DIR)/devkit" ]; then \
+		echo "Error: $(INSTALL_DIR)/devkit exists and is not a link."; exit 1; \
+	fi
+	@mkdir -p "$(INSTALL_DIR)"
+	@ln -sfn "$(CURDIR)/devkit" "$(INSTALL_DIR)/devkit"
+	@echo "Installed $(INSTALL_DIR)/devkit"
+	@case ":$$PATH:" in *":$(INSTALL_DIR):"*) ;; *) echo "Add $(INSTALL_DIR) to your PATH to use it." ;; esac
+
 test:
 	./tests/test-scripts.sh
 
 lint:
-	docker run --rm -v "$(CURDIR):/mnt:ro" koalaman/shellcheck:$(SHELLCHECK_VERSION) scripts/*.sh tests/*.sh
+	docker run --rm -v "$(CURDIR):/mnt:ro" koalaman/shellcheck:$(SHELLCHECK_VERSION) devkit scripts/*.sh tests/*.sh
 
 check-commits:
 	./scripts/check-commits.sh "$(COMMIT_RANGE)"

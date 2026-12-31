@@ -1,6 +1,6 @@
 # Ignition module devkit
 
-Docker-based tooling to scaffold, build, sign and test Ignition modules. The `Makefile` is the entry point and calls `scripts/`. See `README.md` for usage.
+Docker-based tooling to scaffold, build, sign and test Ignition modules. The `devkit` command is the entry point for users, who keep each module in its own repository. The `Makefile` installs it, checks this repository and offers the same steps for modules under `modules/`. Both call `scripts/`. See `README.md` for usage.
 
 Follow `CONTRIBUTING.md` for branches, commits, checks and pull requests. In addition:
 
@@ -9,6 +9,7 @@ Follow `CONTRIBUTING.md` for branches, commits, checks and pull requests. In add
 
 ## Where things are
 
+- `devkit`: runs the build container with the module mounted at `/module` and this repository at `/workspace`.
 - `scripts/scaffold-module.sh`: the template for new modules.
 - `scripts/deploy-module.sh`, `scripts/stage-module.sh`, `scripts/gateway-entrypoint.sh`: `make deploy`. The gateway only honours `ACCEPT_MODULE_*` during first-time setup, so approvals are also written to its `data/modules.json`.
 - `tests/test-scripts.sh`: tests for the scripts.

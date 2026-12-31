@@ -74,6 +74,41 @@ rm "$ignition/data/modules.json"
 entry > /dev/null
 check "entrypoint works before first-time setup" "0 no" "$? $([[ -e "$ignition/data/modules.json" ]] && echo yes || echo no)"
 
+# --- The devkit command
+cat > "$tmp/bin/docker" <<'EOF2'
+#!/usr/bin/env bash
+echo "docker $*" >> "$DOCKER_LOG"
+EOF2
+chmod +x "$tmp/bin/docker"
+export DOCKER_LOG="$tmp/docker.log"
+ln -s "$root/devkit" "$tmp/bin/devkit"
+work="$tmp/my work"
+mkdir "$work"
+devkit() { # <folder> <arguments>...; runs through the link, as installed
+  : > "$DOCKER_LOG"
+  (cd "$1" && shift && PATH="$tmp/bin:$PATH" IGNITION_VERSION=8.3.6 command devkit "$@" 2>&1 < /dev/null)
+}
+prop() { sed -n "s/^$1=//p" "$work/my-module/gradle.properties"; }
+devkit "$work" new my-module > /dev/null
+check "new derives the module ID" com.example.mymodule "$(prop moduleId)"
+check "new derives the name" MyModule "$(prop moduleName)"
+check "new uses the devkit's Ignition version" 8.3.6 "$(prop ignitionVersion)"
+check "new ignores build output in git" yes "$(contains "$(cat "$work/my-module/.gitignore")" build/)"
+check "new adds the Gradle wrapper" yes "$(contains "$(cat "$DOCKER_LOG")" "gradle --no-daemon --quiet wrapper")"
+check "new refuses an existing folder" yes "$(contains "$(devkit "$work" new my-module)" "already exists")"
+check "new refuses an option without a value" yes "$(contains "$(devkit "$work" new other --id)" "needs a value")"
+devkit "$work/my-module/gateway" build > /dev/null
+check "build mounts the module from a subfolder" yes "$(contains "$(cat "$DOCKER_LOG")" "-v $work/my-module:/module")"
+check "build uses the devkit's compose file" yes "$(contains "$(cat "$DOCKER_LOG")" "--project-directory $root -f $root/docker-compose.yml")"
+touch "$work/my-module/gradlew"
+devkit "$work/my-module" gradle tasks > /dev/null
+check "Gradle runs through the module's wrapper" yes "$(contains "$(cat "$DOCKER_LOG")" "./gradlew --no-daemon tasks")"
+check "build refuses a folder that is no module" yes "$(contains "$(devkit "$work" build)" "not inside a module folder")"
+check "undeploy refuses a module that is not deployed" yes "$(contains "$(devkit "$work/my-module" undeploy)" "is not deployed")"
+check "unknown commands are refused" yes "$(contains "$(devkit "$work" nonsense)" "unknown command")"
+make -s install INSTALL_DIR="$tmp/installed" > /dev/null
+check "install links the command" "$root/devkit" "$(readlink "$tmp/installed/devkit")"
+
 # --- Commit messages
 repo="$tmp/repo"
 git init -q "$repo"
