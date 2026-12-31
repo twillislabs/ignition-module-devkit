@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for the devkit's scripts. Needs make and jq; no network or containers.
+# Tests for the devkit's scripts. Needs git, make and jq; no network or containers.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 root="$PWD"
@@ -73,6 +73,29 @@ check "entrypoint keeps other approvals" "com.example.other,com.example.test" "$
 rm "$ignition/data/modules.json"
 entry > /dev/null
 check "entrypoint works before first-time setup" "0 no" "$? $([[ -e "$ignition/data/modules.json" ]] && echo yes || echo no)"
+
+# --- Commit messages
+repo="$tmp/repo"
+git init -q "$repo"
+commit() {
+  git -C "$repo" -c user.name=Test -c user.email=test@example.com -c commit.gpgsign=false \
+    commit -q --allow-empty --cleanup=verbatim -m "$1"
+}
+accepts() { # <message>
+  commit "$1"
+  if (cd "$repo" && "$root/scripts/check-commits.sh" HEAD~1..HEAD) > /dev/null 2>&1; then echo yes; else echo no; fi
+}
+long="$(printf 'x%.0s' {1..80})"
+commit "chore: start"
+check "accepts a subject alone" yes "$(accepts "fix: a bug")"
+check "accepts scope, ! and body" yes "$(accepts $'feat(api)!: add a thing\n\nWhy.')"
+check "accepts a long URL" yes "$(accepts $'docs: link\n\n'"https://example.com/$long")"
+check "refuses a subject without a type" no "$(accepts "Fix a bug")"
+check "refuses a long subject" no "$(accepts "fix: $long")"
+check "refuses a full stop" no "$(accepts "fix: a bug.")"
+check "refuses a body on line 2" no "$(accepts $'fix: a bug\nWhy.')"
+check "refuses a long body line" no "$(accepts $'fix: a bug\n\n'"a $long")"
+check "refuses a co-author trailer" no "$(accepts $'fix: a bug\n\nCo-authored-by: A <a@example.com>')"
 
 echo
 if ((failures)); then echo "$failures failed"; exit 1; fi
