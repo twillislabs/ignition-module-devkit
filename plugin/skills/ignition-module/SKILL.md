@@ -18,24 +18,32 @@ git clone https://github.com/twillislabs/ignition-module-devkit
 cd ignition-module-devkit && make install
 ```
 
-**Settle these with the user**, because they are hard to change later:
+**Ask for the names before you create anything**, unless the user already gave them. They end up in the code, on every gateway and in people's scripts, so they are hard to change later. Ask in one go, with a suggestion for each:
 
-- The module ID, such as `com.acme.printing`. It identifies the module on every gateway.
-- The oldest Ignition version to support. A module does not load on an older gateway than it was built for. Ignition 2027 refuses modules built for 8.x and needs its own build.
+| Ask for | Example | Used for |
+|---|---|---|
+| Prefix | `com.acme` | The start of the module ID and the Java package. Usually the reversed web domain of the company or person who publishes the module |
+| Display name | `Label Printing` | The module list, and without spaces the menu, the class names and the scripting functions |
+
+Only the user knows the prefix. Do not take it from the devkit's or this skill's address, a Git account, an email address, a folder name or another module: those often belong to someone else, or to a different project. You may offer such a name as a suggestion, but wait for the answer.
+
+Then show what follows from the answers and let the user correct it, for example: module ID `com.acme.labelprinting`, scripting functions `system.labelprinting`, folder `label-printing`. If nobody can answer, use `com.example`, and say that it has to be replaced before the module is given to anyone.
+
+**Also settle the oldest Ignition version to support.** A module does not load on an older gateway than it was built for. Ignition 2027 refuses modules built for 8.x and needs its own build.
 
 ## Create
 
 Run `devkit new` in the folder where the project should go, not inside the devkit:
 
 ```bash
-devkit new my-module --id com.acme.mymodule --name "My Module" --ignition 8.3.0 --with scripting,gateway-page
+devkit new label-printing --id com.acme.labelprinting --name "Label Printing" --ignition 8.3.0 --with scripting,gateway-page
 ```
 
 | Part | Adds | Ignition |
 |---|---|---|
 | `designer` | A Designer hook | 8.1+ |
 | `perspective` | A component, drawn in TypeScript | 8.1+ |
-| `scripting` | A `system.mymodule` function for the gateway, Perspective and the Designer | 8.3+ |
+| `scripting` | A function in `system.<name>` for the gateway, Perspective and the Designer | 8.3+ |
 | `gateway-page` | A page in the gateway's web interface, with a route it calls | 8.3+ |
 
 Choose the parts now. There is no command that adds one to an existing module; create a throwaway module with that part and copy the files over. Each part is a small working example: change it into the real thing instead of starting from nothing. Also replace `moduleDescription` in `gradle.properties`, and the page and menu names, which are made from the module name without spaces.

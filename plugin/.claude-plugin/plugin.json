@@ -1,7 +1,7 @@
 {
   "name": "ignition-module",
   "description": "Create, build, test, sign and debug Ignition modules (.modl) with the devkit command.",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "author": {
     "name": "twillislabs"
   },
