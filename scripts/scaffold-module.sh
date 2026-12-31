@@ -20,13 +20,12 @@ ignition_sdk_artifact_id="${IGNITION_SDK_ARTIFACT_ID:-ignition-common}"
 
 resolve_latest_ignition_sdk_version() {
   local group_path metadata_url metadata version
-  # Newest final 8.x release. The metadata's own <release> can be a beta, and
-  # 2027.x needs Java 25 while the dev container and scaffold use Java 17.
+  # Newest final release. The metadata's own <release> can be a beta.
   group_path="${ignition_sdk_group_id//./\/}"
   metadata_url="${ignition_sdk_nexus_base%/}/${group_path}/${ignition_sdk_artifact_id}/maven-metadata.xml"
   metadata="$(curl -fsSL "$metadata_url")"
 
-  version="$(printf '%s' "$metadata" | sed -nE 's|.*<version>(8\.[0-9]+\.[0-9]+)</version>.*|\1|p' | sort -V | tail -n 1)"
+  version="$(printf '%s' "$metadata" | sed -nE 's|.*<version>([0-9]+\.[0-9]+\.[0-9]+)</version>.*|\1|p' | sort -V | tail -n 1)"
   if [[ -z "$version" ]]; then
     echo "Error: could not resolve latest Ignition SDK version from $metadata_url" >&2
     return 1
@@ -122,6 +121,10 @@ plugins {
 group = "${module_package}"
 
 val ignitionVersion: String by project
+
+// Ignition 2027 runs on Java 25, Ignition 8 on Java 17.
+val javaVersion = if (ignitionVersion.substringBefore(".").toInt() >= 2027) 25 else 17
+
 val moduleIdProp = providers.gradleProperty("moduleId")
 val moduleNameProp = providers.gradleProperty("moduleName")
 val moduleVersionProp = providers.gradleProperty("moduleVersion")
@@ -143,7 +146,7 @@ subprojects {
     plugins.apply("java-library")
     extensions.configure<JavaPluginExtension> {
         toolchain {
-            languageVersion.set(JavaLanguageVersion.of(17))
+            languageVersion.set(JavaLanguageVersion.of(javaVersion))
         }
     }
 }

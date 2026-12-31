@@ -18,7 +18,7 @@ cd ignition-module-devkit
 make install
 ```
 
-This links the `devkit` command into `~/.local/bin`. If your shell does not find it, add that folder to your `PATH`. To update the devkit, run `git pull` in this folder.
+This links the `devkit` command into `~/.local/bin`. If your shell does not find it, add that folder to your `PATH`. To update the devkit, run `git pull && make dev-build` in this folder.
 
 ## Your first module
 
@@ -64,7 +64,7 @@ And these from any folder:
 | Command | What it does |
 |---|---|
 | `devkit new <folder>` | Create a module; `devkit help` lists the options |
-| `devkit gateway start`, `stop` or `logs` | Control the test gateway |
+| `devkit gateway start`, `stop` or `logs` | Control the Ignition 8 test gateway; add `2027` for the other one |
 
 ## What is in a module
 
@@ -74,27 +74,30 @@ And these from any folder:
 | `build.gradle.kts` | Build settings, including which class Ignition starts |
 | `gateway/` | Code that runs on the gateway |
 | `common/` | Code shared between scopes |
-| `gradlew` | Gradle wrapper, so the module builds with only Java 17 and no devkit |
+| `gradlew` | Gradle wrapper, so the module builds with only Java (17, or 25 for Ignition 2027) and no devkit |
 
 The scaffold covers the gateway only. Designer, Vision client and Perspective parts have to be added by hand.
 
 ## The Ignition version
 
-New modules and the test gateway use Ignition **8.3.11**. To change that, create a `.env` file in the devkit folder:
+New modules use Ignition **8.3.11** unless you say otherwise:
 
 ```bash
-cp .env.example .env     # then edit IGNITION_VERSION
+devkit new my-module --ignition 2027     # the devkit's 2027 version
+devkit new my-module --ignition 8.3.6    # any exact version
 ```
 
-For one module, use `devkit new my-module --ignition 8.3.6`. For an existing module, change `ignitionVersion` in its `gradle.properties`.
+The version is `ignitionVersion` in the module's `gradle.properties`, and you can change it there later. The devkit picks the matching Java version and test gateway from it:
+
+| Ignition | Java | Test gateway | Status |
+|---|---|---|---|
+| 2027 | 25 | <http://localhost:18089>, `2027.2.0-beta5` | Works with the beta |
+| 8.3 | 17 | <http://localhost:18088>, `8.3.11` | Supported |
+| 8.1 | 17 | Set `IGNITION_VERSION` (below) | Modules build. After the gateway's first start, approve deployed modules in its web UI |
 
 A module does not load on a gateway older than its `ignitionVersion`, so build for the oldest version you support.
 
-| Ignition | Status |
-|---|---|
-| 8.3 | Supported |
-| 8.1 | Modules build. After the gateway's first start, approve deployed modules in its web UI |
-| 2027 | Not supported yet: it needs Java 25, and the build container has Java 17 |
+To change the devkit's versions, run `cp .env.example .env` in the devkit folder and edit `IGNITION_VERSION` or `IGNITION_2027_VERSION`. A gateway upgrades its data when it starts with a newer version, and cannot go back to an older one.
 
 ## Install a module on another gateway
 
@@ -106,12 +109,13 @@ The first run creates a self-signed certificate in the devkit's `certs/` folder.
 
 A self-signed certificate is fine for your own gateways. To use your own, replace `certs/module-signing.p12` and `certs/module-signing.chain.p7b`, and set `CERT_PASSWORD` and `KEY_ALIAS` in the environment when you sign. Keep `certs/` private.
 
-## The test gateway
+## The test gateways
 
-- All modules share one gateway. Its data is kept when you deploy or stop it.
-- It can only be reached from this computer, because it has a default password and accepts unsigned modules.
+- There is one for Ignition 8 and one for Ignition 2027. They have separate data, can run at the same time, and are shared by all modules.
+- Their data is kept when you deploy or stop them.
+- They can only be reached from this computer, because they have a default password and accept unsigned modules.
 - Set `GATEWAY_ADMIN_PASSWORD` in `.env` before the first start to change the password.
-- To start over with an empty gateway, run `make reset` in the devkit folder. **This deletes the gateway's projects and settings.**
+- To start over with empty gateways, run `make reset` in the devkit folder. **This deletes the projects and settings of both.**
 
 ## Troubleshooting
 
@@ -120,10 +124,11 @@ A self-signed certificate is fine for your own gateways. To use your own, replac
 | `devkit: command not found` | Add `~/.local/bin` to your `PATH` |
 | `permission denied` for the Docker socket | On Linux, run `sudo usermod -aG docker $USER`, then log out and in |
 | `Cannot connect to the Docker daemon` | Start Docker |
-| Port 18088 or 18000 is in use | Stop the other program, or change the port in `docker-compose.yml` |
+| Port 18088, 18089, 18000 or 18001 is in use | Stop the other program, or change the port in `docker-compose.yml` |
+| `JAVA_HOME is set to an invalid directory` | The build container is out of date: run `make dev-build` in the devkit folder |
 | Gradle fails to load a native library, or its cache is broken | Run `make gradle-reset` in the devkit folder |
 | Files in the module belong to another user | Run `make dev-build` in the devkit folder with `UID` and `GID` in `.env` set to the output of `id -u` and `id -g` |
-| The module does not start | Run `devkit gateway logs`. Check that the hook class in `build.gradle.kts` exists, and that `ignitionVersion` is not newer than the gateway |
+| The module does not start | Run `devkit gateway logs` (or `logs 2027`). Check that the hook class in `build.gradle.kts` exists, and that `ignitionVersion` is not newer than the gateway |
 
 ## Working on the devkit
 

@@ -39,7 +39,31 @@ services:
       -Dignition.allowunsignedmodules=true
       -Dia.developer.moduleupload=true
 
+  # Separate from the Ignition 8 gateway, because Ignition upgrades its data to
+  # the running version and cannot go back.
+  gateway-2027:
+    image: inductiveautomation/ignition:${IGNITION_2027_VERSION:-2027.2.0-beta5}
+    profiles:
+      - gateway
+    ports:
+      - "127.0.0.1:18089:8088"
+      - "127.0.0.1:18001:8000"
+    environment:
+      ACCEPT_IGNITION_EULA: "Y"
+      GATEWAY_ADMIN_PASSWORD: "${GATEWAY_ADMIN_PASSWORD:-password}"
+      IGNITION_EDITION: standard
+    volumes:
+      - gateway-2027-data:/usr/local/bin/ignition/data
+      - ./gateway-modules/2027:/dev-modules:ro
+      - ./scripts/gateway-entrypoint.sh:/devkit-entrypoint.sh:ro
+    entrypoint: ["/devkit-entrypoint.sh"]
+    command: >
+      -n Ignition-module-dev-2027 -d --
+      -Dignition.allowunsignedmodules=true
+      -Dia.developer.moduleupload=true
+
 volumes:
   gradle-cache:
   m2-cache:
   gateway-data:
+  gateway-2027-data:
